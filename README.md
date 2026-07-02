@@ -22,7 +22,7 @@ coding_tools
 ## 核心模块
 
 - `llm.py`：封装 OpenAI Chat Completions API、流式文本与简单 token 估算。
-- `tools.py`：注册 Python 函数，生成严格的 OpenAI function schema，并执行工具。
+- `tools.py`：注册 Python 函数，生成课程兼容或 strict 增强的 OpenAI function schema，并执行工具。
 - `agent.py`：循环处理模型回复、工具参数、工具结果和最大迭代次数。
 - `context.py`：保留 system 消息与最近对话，避免消息列表无限增长。
 - `memory.py`：提供轻量级内存记录和大小写不敏感的关键词搜索。
@@ -80,8 +80,20 @@ OPENAI_MODEL=gpt-4o-mini
 演示会修改 `workspace_bug_demo/calculator.py`。再次演示前可恢复仓库中的初始 bug：
 
 ```powershell
-git restore workspace_bug_demo/calculator.py
+git checkout -- workspace_bug_demo/calculator.py
 ```
+
+修复结果只用于现场演示，不应提交；仓库始终保留带 bug 的初始版本。
+
+## Tool schema 模式
+
+`ToolRegistry.to_schemas()` 默认使用课程兼容模式：
+
+- 没有默认值的参数进入 `required`。
+- 有默认值的参数不进入 `required`。
+- 不默认开启 `strict: true`。
+
+需要更可靠的参数约束时，可以调用 `ToolRegistry.to_schemas(strict=True)`。增强模式会设置 `strict: true` 和 `additionalProperties: false`，并把所有 properties 字段放入 `required`；带 Python 默认值的字段允许传入 `null`，调用时会回落到函数默认值。Strict mode 是 OpenAI 官方推荐的可靠工具调用方式，但本课程测试默认使用 `strict=False`，以保持课程骨架兼容。
 
 ## 工具列表
 
@@ -107,7 +119,7 @@ git restore workspace_bug_demo/calculator.py
 
 - 文件路径必须是工作区内的相对路径。
 - 解析后的路径不得逃逸工作区，符号链接指向工作区外也会被拒绝。
-- `.env`、`.git`、`.venv` 不可由 Agent 访问。
+- `.env`、`.git`、`.venv`、`__pycache__`、`.pytest_cache` 不可由 Agent 访问。
 - `bash` 不启动 shell，仅接受 `python -m pytest` 和 `python -m py_compile`。
 - pytest 参数采用白名单，命令连接、管道和重定向均会被拒绝。
 
@@ -120,4 +132,3 @@ git restore workspace_bug_demo/calculator.py
 - ContextManager 当前按消息数量裁剪，可升级为真实 token 预算。
 - 可增加 Git diff、人工审批、执行隔离、重试与 Reflection 审查。
 - 后续可迁移到 Responses API，或增加 Web UI 和执行轨迹展示。
-
