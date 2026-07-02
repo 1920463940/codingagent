@@ -28,10 +28,10 @@ class ToolRegistry:
         return mapping.get(annotation, "string")
 
     @classmethod
-    def _property_schema(cls, annotation: Any, has_default: bool) -> dict[str, Any]:
+    def _property_schema(cls, annotation: Any, nullable_default: bool = False) -> dict[str, Any]:
         origin = get_origin(annotation)
         args = get_args(annotation)
-        nullable = has_default
+        nullable = nullable_default
 
         if origin in (Union, types.UnionType):
             nullable = nullable or type(None) in args
@@ -40,7 +40,8 @@ class ToolRegistry:
         json_type = cls._json_type(annotation)
         return {"type": [json_type, "null"] if nullable else json_type}
 
-    def to_schemas(self) -> list[dict[str, Any]]:
+    def to_schemas(self, strict: bool = False) -> list[dict[str, Any]]:
+        """Generate course-compatible schemas or strict enhanced schemas."""
         schemas: list[dict[str, Any]] = []
         for func in self._tools.values():
             signature = inspect.signature(func)
@@ -51,26 +52,27 @@ class ToolRegistry:
             for name, parameter in signature.parameters.items():
                 has_default = parameter.default is not inspect.Parameter.empty
                 annotation = hints.get(name, str)
-                properties[name] = self._property_schema(annotation, has_default)
-                # Strict schemas require every property to be listed as required.
-                required.append(name)
+                properties[name] = self._property_schema(
+                    annotation, nullable_default=strict and has_default
+                )
+                if strict or not has_default:
+                    required.append(name)
 
-            schemas.append(
-                {
-                    "type": "function",
-                    "function": {
-                        "name": func.__name__,
-                        "description": func.__doc__ or "",
-                        "strict": True,
-                        "parameters": {
-                            "type": "object",
-                            "properties": properties,
-                            "required": required,
-                            "additionalProperties": False,
-                        },
-                    },
-                }
-            )
+            parameters: dict[str, Any] = {
+                "type": "object",
+                "properties": properties,
+                "required": required,
+            }
+            function_schema: dict[str, Any] = {
+                "name": func.__name__,
+                "description": func.__doc__ or "",
+                "parameters": parameters,
+            }
+            if strict:
+                function_schema["strict"] = True
+                parameters["additionalProperties"] = False
+
+            schemas.append({"type": "function", "function": function_schema})
         return schemas
 
     def invoke(self, name: str, args: dict[str, Any]) -> str:
@@ -91,4 +93,3 @@ class ToolRegistry:
             return f"工具不存在: {name}"
         except Exception as exc:  # Tools must report failures to the model.
             return f"工具执行失败: {type(exc).__name__}: {exc}"
-
