@@ -1,0 +1,123 @@
+# Mini Coding Agent
+
+一个用于课程演示的本地代码修复助手。项目通过 **LLM + ToolRegistry + Agent Loop** 展示模型如何查看项目、读取代码、修改文件、运行测试，并根据工具结果继续工作。
+
+## 系统架构
+
+```text
+User
+  ↓
+Agent.run()
+  ↓
+LLMClient.chat() ──→ 无 tool_calls ──→ 最终回答
+  ↓ 有 tool_calls
+ToolRegistry.invoke()
+  ↓
+coding_tools
+  ↓
+工具结果追加到 messages
+  └──────────────────────────────→ 下一轮
+```
+
+## 核心模块
+
+- `llm.py`：封装 OpenAI Chat Completions API、流式文本与简单 token 估算。
+- `tools.py`：注册 Python 函数，生成严格的 OpenAI function schema，并执行工具。
+- `agent.py`：循环处理模型回复、工具参数、工具结果和最大迭代次数。
+- `context.py`：保留 system 消息与最近对话，避免消息列表无限增长。
+- `memory.py`：提供轻量级内存记录和大小写不敏感的关键词搜索。
+- `coding_tools/`：安全的目录、读取、写入、替换和测试命令工具。
+- `main.py`：组装依赖并提供交互式命令行入口。
+
+## 安装
+
+需要 Python 3.10 或更高版本。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+将示例配置复制为本地配置：
+
+```powershell
+Copy-Item .env.example .env
+```
+
+编辑 `.env`：
+
+```env
+OPENAI_API_KEY=your_api_key_here
+OPENAI_BASE_URL=https://api.openai.com/v1
+OPENAI_MODEL=gpt-4o-mini
+```
+
+`OPENAI_BASE_URL` 与 `OPENAI_MODEL` 可以按所用兼容服务调整；不要提交 `.env`。
+
+## 运行
+
+请从项目根目录启动：
+
+```powershell
+.\.venv\Scripts\python.exe main.py
+```
+
+输入：
+
+```text
+请检查 workspace_bug_demo 项目，修复测试不通过的问题，并说明你修改了什么。
+```
+
+预期流程：
+
+1. Agent 用 `list_dir` 查看演示项目。
+2. 用 `read_file` 读取源码和测试。
+3. 用 `edit_file` 将错误的减法实现改为加法。
+4. 用 `bash` 执行 pytest。
+5. 测试通过后总结修改和结果。
+
+演示会修改 `workspace_bug_demo/calculator.py`。再次演示前可恢复仓库中的初始 bug：
+
+```powershell
+git restore workspace_bug_demo/calculator.py
+```
+
+## 工具列表
+
+| 工具 | 用途 |
+| --- | --- |
+| `list_dir` | 列出目录，隐藏敏感项目 |
+| `read_file` | 读取 UTF-8 文本并限制返回长度 |
+| `write_file` | 写入文本并按需创建父目录 |
+| `edit_file` | 对文件执行精确字符串替换 |
+| `bash` | 在白名单内运行 pytest 或 py_compile |
+
+## 测试
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests -v
+.\.venv\Scripts\python.exe -m py_compile llm.py tools.py agent.py context.py memory.py main.py
+.\.venv\Scripts\python.exe -m pytest workspace_bug_demo -v
+```
+
+最后一条命令在 Agent 修复前应有一项失败，修复后应有两项通过。`tests/test_integration.py` 使用脚本化假模型离线验证完整修复循环，不需要 API Key。
+
+## 安全限制
+
+- 文件路径必须是工作区内的相对路径。
+- 解析后的路径不得逃逸工作区，符号链接指向工作区外也会被拒绝。
+- `.env`、`.git`、`.venv` 不可由 Agent 访问。
+- `bash` 不启动 shell，仅接受 `python -m pytest` 和 `python -m py_compile`。
+- pytest 参数采用白名单，命令连接、管道和重定向均会被拒绝。
+
+这些限制适合课程演示，不等同于操作系统级沙箱。不要将该程序直接用于不可信代码或生产环境。
+
+## 当前不足与改进方向
+
+- `edit_file` 是字符串替换，可升级为 AST 或补丁编辑。
+- Memory 仅在进程内关键词搜索，可升级为持久化或向量检索。
+- ContextManager 当前按消息数量裁剪，可升级为真实 token 预算。
+- 可增加 Git diff、人工审批、执行隔离、重试与 Reflection 审查。
+- 后续可迁移到 Responses API，或增加 Web UI 和执行轨迹展示。
+
