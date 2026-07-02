@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+import importlib
 
 from agent import Agent
 from coding_tools import bash, edit_file, list_dir, read_file, write_file
 from tools import ToolRegistry
+
+safety_module = importlib.import_module("coding_tools.safety")
 
 
 def call(call_id: str, name: str, arguments: str):
@@ -74,7 +77,7 @@ def test_scripted_agent_repairs_demo(monkeypatch, tmp_path):
         "def test_divide():\n    assert divide(10, 2) == 5\n",
         encoding="utf-8",
     )
-    monkeypatch.setenv("CODING_AGENT_WORKSPACE", str(workspace))
+    monkeypatch.setattr(safety_module, "PROJECT_ROOT", workspace)
 
     registry = ToolRegistry()
     for tool in (list_dir, read_file, write_file, edit_file, bash):
@@ -83,4 +86,3 @@ def test_scripted_agent_repairs_demo(monkeypatch, tmp_path):
     result = Agent(ScriptedLLM(), registry, "system").run("修复演示项目")
     assert result == "已修复加法逻辑，2 项测试全部通过。"
     assert "return a + b" in (demo / "calculator.py").read_text(encoding="utf-8")
-

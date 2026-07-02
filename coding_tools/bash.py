@@ -5,11 +5,10 @@ from __future__ import annotations
 import shlex
 import subprocess
 import sys
-from pathlib import Path
 
 from .safety import resolve_workspace_path, workspace_root
 
-SHELL_METACHARACTERS = {"|", "&", ";", ">", "<", "`", "\n", "\r"}
+SHELL_METACHARACTERS = {"|", "&", ";", ">", "<", "`", "$", "\n", "\r"}
 PYTEST_FLAGS = {
     "-q",
     "-v",
@@ -81,7 +80,7 @@ def bash(command: str, timeout: int = 20) -> str:
             check=False,
         )
         return (
-            f"exit code: {completed.returncode}\n"
+            f"exit_code: {completed.returncode}\n"
             f"stdout:\n{completed.stdout}\n"
             f"stderr:\n{completed.stderr}"
         )
@@ -89,4 +88,3 @@ def bash(command: str, timeout: int = 20) -> str:
         return f"错误: 命令执行超时（{timeout} 秒）"
     except Exception as exc:
         return f"错误: {exc}"
-

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
-SENSITIVE_PARTS = {".git", ".venv", ".env"}
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+SENSITIVE_PARTS = {".git", ".venv", ".env", "__pycache__", ".pytest_cache"}
 
 
 class UnsafePathError(ValueError):
@@ -13,8 +13,7 @@ class UnsafePathError(ValueError):
 
 
 def workspace_root() -> Path:
-    configured = os.getenv("CODING_AGENT_WORKSPACE")
-    return Path(configured or Path.cwd()).resolve()
+    return PROJECT_ROOT.resolve()
 
 
 def resolve_workspace_path(path: str, *, allow_root: bool = True) -> Path:
@@ -37,4 +36,3 @@ def resolve_workspace_path(path: str, *, allow_root: bool = True) -> Path:
 
 def display_path(path: Path) -> str:
     return path.relative_to(workspace_root()).as_posix() or "."
-

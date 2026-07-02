@@ -3,10 +3,11 @@ import importlib
 from coding_tools import bash, edit_file, list_dir, read_file, write_file
 
 bash_module = importlib.import_module("coding_tools.bash")
+safety_module = importlib.import_module("coding_tools.safety")
 
 
 def configure_workspace(monkeypatch, tmp_path):
-    monkeypatch.setenv("CODING_AGENT_WORKSPACE", str(tmp_path))
+    monkeypatch.setattr(safety_module, "PROJECT_ROOT", tmp_path)
     monkeypatch.chdir(tmp_path)
 
 
@@ -42,11 +43,19 @@ def test_bash_allowlist(monkeypatch, tmp_path):
     configure_workspace(monkeypatch, tmp_path)
     (tmp_path / "ok.py").write_text("x = 1\n", encoding="utf-8")
     result = bash("python -m py_compile ok.py")
-    assert "exit code: 0" in result
+    assert "exit_code: 0" in result
     assert "错误:" in bash("python -c \"print(1)\"")
     assert "错误:" in bash("python -m pytest tests | whoami")
+    assert "错误:" in bash("python -m pytest tests && whoami")
+    assert "错误:" in bash("python -m pytest $HOME")
     assert "错误:" in bash("python -m pytest ..")
     assert "错误:" in bash("python -m pytest -p no:cacheprovider")
+
+
+def test_sensitive_cache_paths_are_rejected(monkeypatch, tmp_path):
+    configure_workspace(monkeypatch, tmp_path)
+    assert "错误:" in write_file("__pycache__/x.py", "x = 1")
+    assert "错误:" in write_file(".pytest_cache/state", "secret")
 
 
 def test_bash_timeout(monkeypatch, tmp_path):
