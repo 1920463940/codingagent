@@ -67,6 +67,8 @@ CNB_TOKEN
 
 `CNB_API_ENDPOINT` 与 `CNB_REPO_SLUG` 会拼接为课程 AI IDE 接口地址，`CNB_TOKEN` 用作 API Key。本地变量优先于 CNB 自动变量。
 
+仓库中的 `.cnb.yml` 使用 CNB 官方 Python 3.12 开发环境。首次进入「云原生开发」时会自动创建虚拟环境并安装 `requirements.txt`；进入 WebIDE 后执行 `source .venv/bin/activate` 即可。
+
 ## 运行
 
 请从项目根目录启动：
