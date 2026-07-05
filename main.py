@@ -17,7 +17,11 @@ def build_agent() -> Agent:
 
 
 def main() -> None:
-    agent = build_agent()
+    try:
+        agent = build_agent()
+    except EnvironmentError as exc:
+        print(f"配置错误: {exc}")
+        return
     print("Mini Coding Agent 已启动。输入 exit 或 quit 退出。")
     while True:
         try:
@@ -38,4 +42,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

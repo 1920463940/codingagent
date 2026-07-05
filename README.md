@@ -1,6 +1,6 @@
 # Mini Coding Agent
 
-一个用于课程演示的本地代码修复助手。项目通过 **LLM + ToolRegistry + Agent Loop** 展示模型如何查看项目、读取代码、修改文件、运行测试，并根据工具结果继续工作。
+一个用于课程演示的本地代码修复助手。项目通过 **LLM + ToolRegistry + Agent Loop** 展示模型如何查看项目、读取代码、修改文件、运行测试，并根据工具结果继续工作。项目兼容课程 `exercises/_env.py` 配置模式，可在本地或 CNB 环境运行。
 
 ## 系统架构
 
@@ -21,7 +21,8 @@ coding_tools
 
 ## 核心模块
 
-- `llm.py`：封装 OpenAI Chat Completions API、流式文本与简单 token 估算。
+- `_env.py`：课程共用的本地/CNB 环境配置、OpenAI 兼容客户端和流式响应聚合。
+- `llm.py`：通过 `_env.py` 封装课程 LLM 调用，并保留简单 token 估算。
 - `tools.py`：注册 Python 函数，生成课程兼容或 strict 增强的 OpenAI function schema，并执行工具。
 - `agent.py`：循环处理模型回复、工具参数、工具结果和最大迭代次数。
 - `context.py`：保留 system 消息与最近对话，避免消息列表无限增长。
@@ -45,15 +46,26 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-编辑 `.env`：
+编辑 `.env`，配置本地 OpenAI 兼容服务：
 
 ```env
-OPENAI_API_KEY=your_api_key_here
-OPENAI_BASE_URL=https://api.openai.com/v1
-OPENAI_MODEL=gpt-4o-mini
+API_KEY=your_api_key_here
+BASE_URL=https://your-openai-compatible-endpoint/v1
+MODEL_ID=glm-5.0
+LLM_TIMEOUT=60
 ```
 
-`OPENAI_BASE_URL` 与 `OPENAI_MODEL` 可以按所用兼容服务调整；不要提交 `.env`。
+其中 `API_KEY`、`BASE_URL`、`MODEL_ID` 可按实际服务调整；`MODEL_ID` 未设置时默认使用 `glm-5.0`。不要提交 `.env`。
+
+在 CNB 环境中，如果没有显式配置 `BASE_URL` 和 `API_KEY`，`_env.py` 会自动使用：
+
+```text
+CNB_API_ENDPOINT
+CNB_REPO_SLUG
+CNB_TOKEN
+```
+
+`CNB_API_ENDPOINT` 与 `CNB_REPO_SLUG` 会拼接为课程 AI IDE 接口地址，`CNB_TOKEN` 用作 API Key。本地变量优先于 CNB 自动变量。
 
 ## 运行
 
