@@ -26,7 +26,7 @@ coding_tools
 - `tools.py`：注册 Python 函数，生成课程兼容或 strict 增强的 OpenAI function schema，并执行工具。
 - `agent.py`：循环处理模型回复、工具参数、工具结果和最大迭代次数。
 - `session.py`：保存当前进程内的多轮消息，让后续问题复用历史上下文。
-- `context.py`：保留 system 消息与最近对话，避免消息列表无限增长。
+- `context.py`：使用滑动窗口限制多轮消息数量，并将 tool_calls 与对应 tool result 作为完整组保留。
 - `memory.py`：提供轻量级内存记录和大小写不敏感的关键词搜索。
 - `coding_tools/`：安全的目录、读取、写入、替换和测试命令工具。
 - `main.py`：组装依赖并提供交互式命令行入口。
@@ -101,6 +101,8 @@ CNB_TOKEN
 | `/exit`、`/quit` | 退出程序 |
 
 会话历史只保存在当前 Python 进程中；退出程序后不会持久化。
+
+CLI 默认最多向模型保留 20 条消息。裁剪只发生在新用户消息加入后、Agent Loop 开始前，因此当前任务执行中的工具调用链不会被中途裁剪。system message 和最新 user message 始终保留；无法完整容纳的 tool_calls/tool result 组会被整体丢弃。
 
 预期流程：
 

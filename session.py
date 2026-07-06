@@ -5,19 +5,27 @@ from __future__ import annotations
 from typing import Any
 
 from agent import Agent
+from context import ContextManager
 
 
 class AgentSession:
     """Keep one system prompt and the complete history for a CLI session."""
 
-    def __init__(self, agent: Agent) -> None:
+    def __init__(
+        self,
+        agent: Agent,
+        context_manager: ContextManager | None = None,
+    ) -> None:
         self.agent = agent
+        self.context_manager = context_manager
         self.system_prompt = agent.system_prompt
         self.messages: list[Any] = []
         self.clear()
 
     def ask(self, user_input: str) -> str:
         self.messages.append({"role": "user", "content": user_input})
+        if self.context_manager is not None:
+            self.messages[:] = self.context_manager.compress(self.messages)
         return self.agent.run_messages(self.messages)
 
     def clear(self) -> None:

@@ -2,6 +2,7 @@ import copy
 from types import SimpleNamespace
 
 from agent import Agent
+from context import ContextManager
 from session import AgentSession
 
 
@@ -72,4 +73,48 @@ def test_agent_run_old_interface_still_works():
     assert llm.calls[0]["messages"] == [
         {"role": "system", "content": "system"},
         {"role": "user", "content": "旧接口问题"},
+    ]
+
+
+def test_session_applies_context_manager_before_agent_call():
+    llm = FakeLLM([answer("新回答")])
+    session = AgentSession(
+        Agent(llm, FakeTools(), "system"),
+        context_manager=ContextManager(max_messages=4),
+    )
+    session.messages[:] = [
+        {"role": "system", "content": "system"},
+        {"role": "user", "content": "u1"},
+        {"role": "assistant", "content": "a1"},
+        {"role": "user", "content": "u2"},
+        {"role": "assistant", "content": "a2"},
+    ]
+
+    session.ask("u3")
+
+    assert llm.calls[0]["messages"] == [
+        {"role": "system", "content": "system"},
+        {"role": "user", "content": "u2"},
+        {"role": "assistant", "content": "a2"},
+        {"role": "user", "content": "u3"},
+    ]
+
+
+def test_session_without_context_manager_keeps_original_behavior():
+    llm = FakeLLM([answer("回答")])
+    session = AgentSession(Agent(llm, FakeTools(), "system"))
+    session.messages.extend(
+        [
+            {"role": "user", "content": "old"},
+            {"role": "assistant", "content": "old answer"},
+        ]
+    )
+
+    session.ask("latest")
+
+    assert llm.calls[0]["messages"] == [
+        {"role": "system", "content": "system"},
+        {"role": "user", "content": "old"},
+        {"role": "assistant", "content": "old answer"},
+        {"role": "user", "content": "latest"},
     ]

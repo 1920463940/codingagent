@@ -12,6 +12,7 @@ from coding_tools import (
     read_file,
     write_file,
 )
+from context import ContextManager
 from llm import LLMClient
 from prompts import SYSTEM_PROMPT
 from session import AgentSession
@@ -68,7 +69,8 @@ def main() -> None:
     except EnvironmentError as exc:
         print(f"配置错误: {exc}")
         return
-    session = AgentSession(agent)
+    context_manager = ContextManager(max_messages=20)
+    session = AgentSession(agent, context_manager=context_manager)
     print("Mini Coding Agent V1.1 已启动。输入 /help 查看命令。")
     while True:
         try:
@@ -89,7 +91,7 @@ def main() -> None:
                 session.clear()
                 print("当前会话已清空。")
             elif command == "/new":
-                session = AgentSession(agent)
+                session = AgentSession(agent, context_manager=context_manager)
                 print("已创建新会话。")
             elif command in {"/exit", "/quit"}:
                 print("再见。")
