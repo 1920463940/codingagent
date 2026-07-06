@@ -137,6 +137,8 @@ git checkout -- workspace_bug_demo/calculator.py
 | `write_file` | 写入文本并按需创建父目录 |
 | `edit_file` | 对文件执行精确字符串替换 |
 | `bash` | 在白名单内运行 pytest 或 py_compile |
+| `git_status` | 只读查看当前工作区的简短 Git 状态 |
+| `git_diff` | 只读查看相对 HEAD 的全部或指定路径差异 |
 
 ## 测试
 
@@ -155,6 +157,8 @@ git checkout -- workspace_bug_demo/calculator.py
 - `.env`、`.git`、`.venv`、`__pycache__`、`.pytest_cache` 不可由 Agent 访问。
 - `bash` 不启动 shell，仅接受 `python -m pytest` 和 `python -m py_compile`。
 - pytest 参数采用白名单，命令连接、管道和重定向均会被拒绝。
+- Git 工具固定使用 `shell=False`，只提供 `status` 和 `diff`；不能提交、回滚、切换分支或推送。
+- `git_diff(path)` 复用工作区路径校验，输出最多 12000 字符。
 
 这些限制适合课程演示，不等同于操作系统级沙箱。不要将该程序直接用于不可信代码或生产环境。
 

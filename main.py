@@ -3,7 +3,15 @@
 from __future__ import annotations
 
 from agent import Agent
-from coding_tools import bash, edit_file, list_dir, read_file, write_file
+from coding_tools import (
+    bash,
+    edit_file,
+    git_diff,
+    git_status,
+    list_dir,
+    read_file,
+    write_file,
+)
 from llm import LLMClient
 from prompts import SYSTEM_PROMPT
 from session import AgentSession
@@ -49,7 +57,7 @@ def format_history(messages: list[Any], max_chars: int = 80) -> str:
 
 def build_agent() -> Agent:
     registry = ToolRegistry()
-    for tool in (list_dir, read_file, write_file, edit_file, bash):
+    for tool in (list_dir, read_file, write_file, edit_file, bash, git_status, git_diff):
         registry.register(tool)
     return Agent(LLMClient(), registry, SYSTEM_PROMPT)
 
