@@ -21,14 +21,23 @@ def run_git(root, *arguments):
 
 
 def create_repository(monkeypatch, tmp_path):
-    monkeypatch.setattr(safety_module, "PROJECT_ROOT", tmp_path)
-    run_git(tmp_path, "init", "-b", "main")
-    run_git(tmp_path, "config", "user.name", "Test User")
-    run_git(tmp_path, "config", "user.email", "test@example.com")
-    tracked = tmp_path / "tracked.txt"
+    repo = tmp_path
+    monkeypatch.setattr(safety_module, "PROJECT_ROOT", repo)
+    run_git(repo, "init", "-b", "main")
+    subprocess.run(
+        ["git", "config", "user.name", "Test User"],
+        cwd=repo,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "test@example.com"],
+        cwd=repo,
+        check=True,
+    )
+    tracked = repo / "tracked.txt"
     tracked.write_text("before\n", encoding="utf-8")
-    run_git(tmp_path, "add", "tracked.txt")
-    run_git(tmp_path, "commit", "-m", "initial")
+    run_git(repo, "add", "tracked.txt")
+    run_git(repo, "commit", "-m", "initial")
     return tracked
 
 
