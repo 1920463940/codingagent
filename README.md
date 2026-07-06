@@ -1,6 +1,6 @@
 # Mini Coding Agent
 
-一个用于课程演示的本地代码修复助手。项目通过 **LLM + ToolRegistry + Agent Loop** 展示模型如何查看项目、读取代码、修改文件、运行测试，并根据工具结果继续工作。项目兼容课程 `exercises/_env.py` 配置模式，可在本地或 CNB 环境运行。
+一个用于课程演示的多轮本地代码助手。项目通过 **LLM + ToolRegistry + Agent Loop + AgentSession** 展示模型如何持续理解对话、查看项目、读取代码、修改文件、运行测试，并根据工具结果继续工作。项目兼容课程 `exercises/_env.py` 配置模式，可在本地或 CNB 环境运行。
 
 ## 系统架构
 
@@ -25,6 +25,7 @@ coding_tools
 - `llm.py`：通过 `_env.py` 封装课程 LLM 调用，并保留简单 token 估算。
 - `tools.py`：注册 Python 函数，生成课程兼容或 strict 增强的 OpenAI function schema，并执行工具。
 - `agent.py`：循环处理模型回复、工具参数、工具结果和最大迭代次数。
+- `session.py`：保存当前进程内的多轮消息，让后续问题复用历史上下文。
 - `context.py`：保留 system 消息与最近对话，避免消息列表无限增长。
 - `memory.py`：提供轻量级内存记录和大小写不敏感的关键词搜索。
 - `coding_tools/`：安全的目录、读取、写入、替换和测试命令工具。
@@ -82,6 +83,24 @@ CNB_TOKEN
 ```text
 请检查 workspace_bug_demo 项目，修复测试不通过的问题，并说明你修改了什么。
 ```
+
+同一进程中可以继续追问：
+
+```text
+再为刚才修改的函数补充一个边界测试。
+```
+
+### 会话命令
+
+| 命令 | 说明 |
+| --- | --- |
+| `/help` | 显示命令帮助 |
+| `/history` | 显示 user/assistant 的简短历史，不显示工具输出 |
+| `/clear` | 清空当前会话，只保留 system prompt |
+| `/new` | 创建一个新的 AgentSession |
+| `/exit`、`/quit` | 退出程序 |
+
+会话历史只保存在当前 Python 进程中；退出程序后不会持久化。
 
 预期流程：
 

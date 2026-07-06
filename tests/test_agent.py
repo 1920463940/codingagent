@@ -1,3 +1,4 @@
+import copy
 from types import SimpleNamespace
 
 from agent import Agent
@@ -16,7 +17,7 @@ class FakeLLM:
         self.calls = []
 
     def chat(self, **kwargs):
-        self.calls.append(kwargs)
+        self.calls.append(copy.deepcopy(kwargs))
         return next(self.responses)
 
 
@@ -67,4 +68,3 @@ def test_agent_iteration_limit():
     assert Agent(FakeLLM(repeating), FakeTools(), "system").run("fix", max_iterations=2).startswith(
         "达到最大迭代次数"
     )
-

@@ -12,17 +12,15 @@ class Agent:
         self.tools = tools
         self.system_prompt = system_prompt
 
-    def run(self, user_message: str, max_iterations: int = 10) -> str:
-        messages: list[Any] = [
-            {"role": "system", "content": self.system_prompt},
-            {"role": "user", "content": user_message},
-        ]
-
+    def run_messages(self, messages: list[Any], max_iterations: int = 10) -> str:
+        """Run the agent loop against an existing mutable message history."""
         for _ in range(max_iterations):
             msg = self.llm.chat(messages=messages, tools=self.tools.to_schemas())
             tool_calls = getattr(msg, "tool_calls", None)
             if not tool_calls:
-                return getattr(msg, "content", None) or ""
+                content = getattr(msg, "content", None) or ""
+                messages.append({"role": "assistant", "content": content})
+                return content
 
             messages.append(msg)
             for tool_call in tool_calls:
@@ -43,5 +41,14 @@ class Agent:
                     }
                 )
 
-        return "达到最大迭代次数，Agent 未能完成任务"
+        fallback = "达到最大迭代次数，Agent 未能完成任务"
+        messages.append({"role": "assistant", "content": fallback})
+        return fallback
+
+    def run(self, user_message: str, max_iterations: int = 10) -> str:
+        messages: list[Any] = [
+            {"role": "system", "content": self.system_prompt},
+            {"role": "user", "content": user_message},
+        ]
+        return self.run_messages(messages, max_iterations=max_iterations)
 
