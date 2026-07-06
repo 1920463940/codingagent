@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from agent import Agent
+import json
+from typing import Any
+
+from agent import Agent, ApprovalCallback
 from coding_tools import (
     bash,
     edit_file,
@@ -56,16 +59,53 @@ def format_history(messages: list[Any], max_chars: int = 80) -> str:
     return "\n".join(lines) if lines else "暂无对话历史。"
 
 
-def build_agent() -> Agent:
+def format_approval_plan(
+    tool_name: str,
+    args: dict[str, Any],
+    max_chars: int = 800,
+) -> str:
+    """Build a bounded, human-readable preview for a write operation."""
+    serialized = json.dumps(args, ensure_ascii=False, indent=2)
+    if len(serialized) > max_chars:
+        serialized = serialized[:max_chars] + "\n...（计划内容已截断）"
+    return (
+        "\nAgent 准备执行会修改文件的工具：\n"
+        f"工具: {tool_name}\n"
+        f"修改计划:\n{serialized}"
+    )
+
+
+def cli_approval_callback(tool_name: str, args: dict[str, Any]) -> bool:
+    """Ask the terminal user to approve one write operation."""
+    print(format_approval_plan(tool_name, args))
+    while True:
+        try:
+            answer = input("是否允许执行？请输入 yes/no: ").strip().casefold()
+        except (EOFError, KeyboardInterrupt):
+            print("\n未获得确认，已取消修改。")
+            return False
+        if answer in {"yes", "y"}:
+            return True
+        if answer in {"no", "n"}:
+            return False
+        print("请输入 yes 或 no。")
+
+
+def build_agent(approval_callback: ApprovalCallback | None = None) -> Agent:
     registry = ToolRegistry()
     for tool in (list_dir, read_file, write_file, edit_file, bash, git_status, git_diff):
         registry.register(tool)
-    return Agent(LLMClient(), registry, SYSTEM_PROMPT)
+    return Agent(
+        LLMClient(),
+        registry,
+        SYSTEM_PROMPT,
+        approval_callback=approval_callback,
+    )
 
 
 def main() -> None:
     try:
-        agent = build_agent()
+        agent = build_agent(approval_callback=cli_approval_callback)
     except EnvironmentError as exc:
         print(f"配置错误: {exc}")
         return

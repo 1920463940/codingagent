@@ -83,6 +83,11 @@ def test_scripted_agent_repairs_demo(monkeypatch, tmp_path):
     for tool in (list_dir, read_file, write_file, edit_file, bash):
         registry.register(tool)
 
-    result = Agent(ScriptedLLM(), registry, "system").run("修复演示项目")
+    result = Agent(
+        ScriptedLLM(),
+        registry,
+        "system",
+        approval_callback=lambda name, args: True,
+    ).run("修复演示项目")
     assert result == "已修复加法逻辑，2 项测试全部通过。"
     assert "return a + b" in (demo / "calculator.py").read_text(encoding="utf-8")

@@ -24,7 +24,7 @@ coding_tools
 - `_env.py`：课程共用的本地/CNB 环境配置、OpenAI 兼容客户端和流式响应聚合。
 - `llm.py`：通过 `_env.py` 封装课程 LLM 调用，并保留简单 token 估算。
 - `tools.py`：注册 Python 函数，生成课程兼容或 strict 增强的 OpenAI function schema，并执行工具。
-- `agent.py`：循环处理模型回复、工具参数、工具结果和最大迭代次数。
+- `agent.py`：循环处理模型回复、工具参数、工具结果、写入审批和最大迭代次数。
 - `session.py`：保存当前进程内的多轮消息，让后续问题复用历史上下文。
 - `context.py`：使用滑动窗口限制多轮消息数量，并将 tool_calls 与对应 tool result 作为完整组保留。
 - `memory.py`：提供轻量级内存记录和大小写不敏感的关键词搜索。
@@ -103,6 +103,12 @@ CNB_TOKEN
 会话历史只保存在当前 Python 进程中；退出程序后不会持久化。
 
 CLI 默认最多向模型保留 20 条消息。裁剪只发生在新用户消息加入后、Agent Loop 开始前，因此当前任务执行中的工具调用链不会被中途裁剪。system message 和最新 user message 始终保留；无法完整容纳的 tool_calls/tool result 组会被整体丢弃。
+
+### 修改确认
+
+当 Agent 准备调用 `write_file` 或 `edit_file` 时，CLI 会展示工具名称和参数形式的修改计划。输入 `yes` 或 `y` 后才会执行；输入 `no` 或 `n` 会取消修改并立即返回取消说明。未配置审批回调或确认过程异常时默认拒绝写入。
+
+`list_dir`、`read_file`、白名单内的 `bash`、`git_status` 和 `git_diff` 是只读或受限执行工具，不触发修改确认。审批结果会写入对应的 tool result，保留在当前 `AgentSession.messages` 中，并与 assistant tool_calls 组成合法、完整的工具调用链。
 
 预期流程：
 

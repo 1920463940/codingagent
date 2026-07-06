@@ -4,7 +4,7 @@ import main
 
 
 def test_main_reports_course_environment_errors(monkeypatch, capsys):
-    def fail_to_build():
+    def fail_to_build(**kwargs):
         raise EnvironmentError("请设置 BASE_URL")
 
     monkeypatch.setattr(main, "build_agent", fail_to_build)
@@ -47,3 +47,31 @@ def test_history_only_shows_short_user_and_assistant_summaries():
 
 def test_empty_history_message():
     assert main.format_history([{"role": "system", "content": "system"}]) == "暂无对话历史。"
+
+
+def test_cli_approval_accepts_yes_and_displays_plan(monkeypatch, capsys):
+    monkeypatch.setattr("builtins.input", lambda prompt: "yes")
+
+    approved = main.cli_approval_callback(
+        "write_file",
+        {"path": "demo.py", "content": "print('ok')"},
+    )
+
+    output = capsys.readouterr().out
+    assert approved is True
+    assert "write_file" in output
+    assert "demo.py" in output
+    assert "print('ok')" in output
+
+
+def test_cli_approval_reprompts_then_accepts_no(monkeypatch, capsys):
+    answers = iter(["maybe", "no"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+
+    approved = main.cli_approval_callback(
+        "edit_file",
+        {"path": "demo.py", "old": "x", "new": "y"},
+    )
+
+    assert approved is False
+    assert "请输入 yes 或 no" in capsys.readouterr().out
