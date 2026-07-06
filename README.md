@@ -2,16 +2,36 @@
 
 一个用于课程演示的多轮本地代码助手。项目通过 **LLM + ToolRegistry + Agent Loop + AgentSession** 展示模型如何持续理解对话、查看项目、读取代码、修改文件、运行测试，并根据工具结果继续工作。项目兼容课程 `exercises/_env.py` 配置模式，可在本地或 CNB 环境运行。
 
+当前版本为 **V1.2-B**：在多轮会话、上下文滑动窗口和只读 Git 审查的基础上，增加了修改前计划展示与用户确认。
+
+## 版本里程碑
+
+| 版本 | 能力 |
+| --- | --- |
+| V1.1-A | `AgentSession` 保存多轮会话 |
+| V1.1-B | CLI 连续对话及 `/history`、`/clear`、`/new` 等命令 |
+| V1.1-C | ContextManager 滑动窗口，完整保留 tool_calls/tool result |
+| V1.2-A | 只读 `git_status` / `git_diff` 工具 |
+| V1.2-B | `write_file` / `edit_file` 执行前展示计划并等待用户确认 |
+
 ## 系统架构
 
 ```text
 User
   ↓
-Agent.run()
+AgentSession.ask()
+  ↓
+ContextManager.compress()
+  ↓
+Agent.run_messages()
   ↓
 LLMClient.chat() ──→ 无 tool_calls ──→ 最终回答
   ↓ 有 tool_calls
-ToolRegistry.invoke()
+写入工具？
+  ├─ 否 ───────────────→ ToolRegistry.invoke()
+  └─ 是 → 展示计划
+           ├─ no  ─────→ 取消写入并记录结果
+           └─ yes ─────→ ToolRegistry.invoke()
   ↓
 coding_tools
   ↓
@@ -114,9 +134,11 @@ CLI 默认最多向模型保留 20 条消息。裁剪只发生在新用户消息
 
 1. Agent 用 `list_dir` 查看演示项目。
 2. 用 `read_file` 读取源码和测试。
-3. 用 `edit_file` 将错误的减法实现改为加法。
-4. 用 `bash` 执行 pytest。
-5. 测试通过后总结修改和结果。
+3. 准备调用 `edit_file` 时展示修改计划。
+4. 用户输入 `yes` 后，将错误的减法实现改为加法。
+5. 用 `bash` 执行 pytest。
+6. 用 `git_status` / `git_diff` 审查实际改动。
+7. 测试通过后总结修改和结果。
 
 演示会修改 `workspace_bug_demo/calculator.py`。再次演示前可恢复仓库中的初始 bug：
 
@@ -138,25 +160,26 @@ git checkout -- workspace_bug_demo/calculator.py
 
 ## 工具列表
 
-| 工具 | 用途 |
-| --- | --- |
-| `list_dir` | 列出目录，隐藏敏感项目 |
-| `read_file` | 读取 UTF-8 文本并限制返回长度 |
-| `write_file` | 写入文本并按需创建父目录 |
-| `edit_file` | 对文件执行精确字符串替换 |
-| `bash` | 在白名单内运行 pytest 或 py_compile |
-| `git_status` | 只读查看当前工作区的简短 Git 状态 |
-| `git_diff` | 只读查看相对 HEAD 的全部或指定路径差异 |
+| 工具 | 用途 | 需要确认 |
+| --- | --- | --- |
+| `list_dir` | 列出目录，隐藏敏感项目 | 否 |
+| `read_file` | 读取 UTF-8 文本并限制返回长度 | 否 |
+| `write_file` | 写入文本并按需创建父目录 | 是 |
+| `edit_file` | 对文件执行精确字符串替换 | 是 |
+| `bash` | 在白名单内运行 pytest 或 py_compile | 否 |
+| `git_status` | 只读查看当前工作区的简短 Git 状态 | 否 |
+| `git_diff` | 只读查看相对 HEAD 的全部或指定路径差异 | 否 |
 
 ## 测试
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests -v
 .\.venv\Scripts\python.exe -m py_compile llm.py tools.py agent.py context.py memory.py main.py
+.\.venv\Scripts\python.exe -m py_compile coding_tools/git_tools.py
 .\.venv\Scripts\python.exe -m pytest workspace_bug_demo -v
 ```
 
-最后一条命令在 Agent 修复前应有一项失败，修复后应有两项通过。`tests/test_integration.py` 使用脚本化假模型离线验证完整修复循环，不需要 API Key。
+最后一条命令在 Agent 修复前应有一项失败，确认并修复后应有两项通过。单元测试使用 Fake/Mock LLM，`tests/test_integration.py` 使用脚本化假模型离线验证包含写入确认的完整修复循环，均不需要真实 API Key。Git 工具测试会在临时仓库中配置仓库级测试身份，不依赖开发机或 CNB 的全局 Git 配置。
 
 ## 安全限制
 
@@ -175,5 +198,6 @@ git checkout -- workspace_bug_demo/calculator.py
 - `edit_file` 是字符串替换，可升级为 AST 或补丁编辑。
 - Memory 仅在进程内关键词搜索，可升级为持久化或向量检索。
 - ContextManager 当前按消息数量裁剪，可升级为真实 token 预算。
-- 可增加 Git diff、人工审批、执行隔离、重试与 Reflection 审查。
+- 写入审批目前按单次工具调用确认，可升级为更精细的差异预览或批量审批。
+- 可增加执行隔离、重试与 Reflection 审查。
 - 后续可迁移到 Responses API，或增加 Web UI 和执行轨迹展示。
