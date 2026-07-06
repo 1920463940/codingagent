@@ -6,8 +6,14 @@ import json
 from collections.abc import Callable
 from typing import Any
 
+from changes import ChangeTracker
+
 ApprovalCallback = Callable[[str, dict[str, Any]], bool]
 APPROVAL_REQUIRED_TOOLS = frozenset({"write_file", "edit_file"})
+PYTEST_FAILURE_HINT = (
+    "提示: pytest 未通过。你可以继续修复，或使用 /changes 查看最近修改、"
+    "使用 /rollback 手动回滚。"
+)
 
 
 class Agent:
@@ -27,14 +33,18 @@ class Agent:
         self,
         tool_name: str,
         args: dict[str, Any],
-    ) -> tuple[str, bool]:
+        change_tracker: ChangeTracker | None = None,
+    ) -> tuple[str, str | None]:
         if tool_name not in APPROVAL_REQUIRED_TOOLS:
-            return self.tools.invoke(tool_name, args), False
+            result = self.tools.invoke(tool_name, args)
+            if self._is_failed_pytest(tool_name, args, result):
+                result = f"{result}\n{PYTEST_FAILURE_HINT}"
+            return result, None
 
         if self.approval_callback is None:
             return (
                 f"未配置用户确认机制，已取消 {tool_name}，工具未执行。",
-                True,
+                f"{tool_name} 未获用户批准，未执行写入。",
             )
 
         try:
@@ -45,19 +55,51 @@ class Agent:
                     f"用户确认失败，已取消 {tool_name}，工具未执行。"
                     f"原因: {type(exc).__name__}: {exc}"
                 ),
-                True,
+                f"{tool_name} 未获用户批准，未执行写入。",
             )
 
         if not approved:
             return (
                 f"用户拒绝执行 {tool_name}，修改已取消，工具未执行。",
-                True,
+                f"{tool_name} 未获用户批准，未执行写入。",
             )
 
-        result = self.tools.invoke(tool_name, args)
-        return f"用户已确认执行 {tool_name}。\n工具结果: {result}", False
+        if change_tracker is not None:
+            try:
+                path = args.get("path")
+                if not isinstance(path, str):
+                    raise ValueError("path 必须是字符串")
+                change_tracker.record_before(path)
+            except Exception as exc:
+                return (
+                    f"无法安全记录 {tool_name} 的原始文件状态，工具未执行: {exc}",
+                    f"{tool_name} 无法记录原始状态，未执行写入。",
+                )
 
-    def run_messages(self, messages: list[Any], max_iterations: int = 10) -> str:
+        result = self.tools.invoke(tool_name, args)
+        return f"用户已确认执行 {tool_name}。\n工具结果: {result}", None
+
+    @staticmethod
+    def _is_failed_pytest(
+        tool_name: str,
+        args: dict[str, Any],
+        result: str,
+    ) -> bool:
+        if tool_name != "bash":
+            return False
+        command = args.get("command")
+        if not isinstance(command, str):
+            return False
+        normalized = " ".join(command.strip().casefold().split())
+        is_pytest = normalized.startswith(("python -m pytest", "python.exe -m pytest"))
+        return is_pytest and not result.lstrip().startswith("exit_code: 0")
+
+    def run_messages(
+        self,
+        messages: list[Any],
+        max_iterations: int = 10,
+        change_tracker: ChangeTracker | None = None,
+    ) -> str:
         """Run the agent loop against an existing mutable message history."""
         for _ in range(max_iterations):
             msg = self.llm.chat(messages=messages, tools=self.tools.to_schemas())
@@ -68,16 +110,20 @@ class Agent:
                 return content
 
             messages.append(msg)
-            cancelled_tools: list[str] = []
+            stop_reasons: list[str] = []
             for tool_call in tool_calls:
                 tool_name = tool_call.function.name
                 try:
                     args = json.loads(tool_call.function.arguments)
                     if not isinstance(args, dict):
                         raise ValueError("工具参数必须是 JSON 对象")
-                    result, cancelled = self._invoke_tool(tool_name, args)
-                    if cancelled:
-                        cancelled_tools.append(tool_name)
+                    result, stop_reason = self._invoke_tool(
+                        tool_name,
+                        args,
+                        change_tracker=change_tracker,
+                    )
+                    if stop_reason:
+                        stop_reasons.append(stop_reason)
                 except (json.JSONDecodeError, ValueError) as exc:
                     result = f"工具参数无效: {exc}"
 
@@ -89,9 +135,9 @@ class Agent:
                     }
                 )
 
-            if cancelled_tools:
-                cancelled_names = "、".join(dict.fromkeys(cancelled_tools))
-                cancellation = f"已取消修改：{cancelled_names} 未获用户批准，未执行写入。"
+            if stop_reasons:
+                unique_reasons = "；".join(dict.fromkeys(stop_reasons))
+                cancellation = f"已取消修改：{unique_reasons}"
                 messages.append({"role": "assistant", "content": cancellation})
                 return cancellation
 

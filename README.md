@@ -2,7 +2,7 @@
 
 一个用于课程演示的多轮本地代码助手。项目通过 **LLM + ToolRegistry + Agent Loop + AgentSession** 展示模型如何持续理解对话、查看项目、读取代码、修改文件、运行测试，并根据工具结果继续工作。项目兼容课程 `exercises/_env.py` 配置模式，可在本地或 CNB 环境运行。
 
-当前版本为 **V1.2-B**：在多轮会话、上下文滑动窗口和只读 Git 审查的基础上，增加了修改前计划展示与用户确认。
+当前版本为 **V1.2-C**：在多轮会话、上下文滑动窗口、只读 Git 审查和写入确认的基础上，增加会话级修改记录、手动回滚与测试失败恢复提示。
 
 ## 版本里程碑
 
@@ -13,6 +13,7 @@
 | V1.1-C | ContextManager 滑动窗口，完整保留 tool_calls/tool result |
 | V1.2-A | 只读 `git_status` / `git_diff` 工具 |
 | V1.2-B | `write_file` / `edit_file` 执行前展示计划并等待用户确认 |
+| V1.2-C | 记录最近一次修改集，支持 `/changes`、确认式 `/rollback` 和 pytest 失败提示 |
 
 ## 系统架构
 
@@ -31,7 +32,9 @@ LLMClient.chat() ──→ 无 tool_calls ──→ 最终回答
   ├─ 否 ───────────────→ ToolRegistry.invoke()
   └─ 是 → 展示计划
            ├─ no  ─────→ 取消写入并记录结果
-           └─ yes ─────→ ToolRegistry.invoke()
+           └─ yes ─────→ ChangeTracker 记录原始状态
+                              ↓
+                         ToolRegistry.invoke()
   ↓
 coding_tools
   ↓
@@ -47,6 +50,7 @@ coding_tools
 - `agent.py`：循环处理模型回复、工具参数、工具结果、写入审批和最大迭代次数。
 - `session.py`：保存当前进程内的多轮消息，让后续问题复用历史上下文。
 - `context.py`：使用滑动窗口限制多轮消息数量，并将 tool_calls 与对应 tool result 作为完整组保留。
+- `changes.py`：保存当前会话最近一次 Agent 修改集，并使用工作区路径校验执行手动回滚。
 - `memory.py`：提供轻量级内存记录和大小写不敏感的关键词搜索。
 - `coding_tools/`：安全的目录、读取、写入、替换和测试命令工具。
 - `main.py`：组装依赖并提供交互式命令行入口。
@@ -116,6 +120,8 @@ CNB_TOKEN
 | --- | --- |
 | `/help` | 显示命令帮助 |
 | `/history` | 显示 user/assistant 的简短历史，不显示工具输出 |
+| `/changes` | 显示当前会话最近一次 Agent 修改的文件，不显示文件内容 |
+| `/rollback` | 确认后回滚当前会话最近一次 Agent 修改 |
 | `/clear` | 清空当前会话，只保留 system prompt |
 | `/new` | 创建一个新的 AgentSession |
 | `/exit`、`/quit` | 退出程序 |
@@ -130,6 +136,19 @@ CLI 默认最多向模型保留 20 条消息。裁剪只发生在新用户消息
 
 `list_dir`、`read_file`、白名单内的 `bash`、`git_status` 和 `git_diff` 是只读或受限执行工具，不触发修改确认。审批结果会写入对应的 tool result，保留在当前 `AgentSession.messages` 中，并与 assistant tool_calls 组成合法、完整的工具调用链。
 
+### 修改记录与手动回滚
+
+每次 `AgentSession.ask()` 是一个修改记录单元。用户批准 `write_file` 或 `edit_file` 后，Agent 会在工具真正执行前记录文件状态：
+
+- 已存在文件保存第一次修改前的 UTF-8 内容。
+- 原本不存在的文件标记为新建文件。
+- 同一任务多次修改同一文件时只保存第一份快照。
+- 没有产生实际文件变化的任务不会覆盖上一份有效修改记录。
+
+`/changes` 只列出最近一次修改集中的路径和“修改/新建”状态，不输出原始内容。`/rollback` 会先展示该修改集并再次要求 yes/no；确认后恢复已有文件内容、删除本轮新建文件。回滚再次使用与文件工具相同的路径安全校验，不调用 `git reset`、`git checkout` 或 `git clean`。记录仅存在于当前会话，`/clear`、`/new` 或退出程序都会清除。
+
+pytest 失败时，工具结果会提示用户可以继续修复、使用 `/changes` 查看修改，或手动执行 `/rollback`；程序不会自动回滚。
+
 预期流程：
 
 1. Agent 用 `list_dir` 查看演示项目。
@@ -137,8 +156,9 @@ CLI 默认最多向模型保留 20 条消息。裁剪只发生在新用户消息
 3. 准备调用 `edit_file` 时展示修改计划。
 4. 用户输入 `yes` 后，将错误的减法实现改为加法。
 5. 用 `bash` 执行 pytest。
-6. 用 `git_status` / `git_diff` 审查实际改动。
-7. 测试通过后总结修改和结果。
+6. 如果测试失败，继续修复，或用 `/changes` 查看修改、用 `/rollback` 手动回滚。
+7. 用 `git_status` / `git_diff` 审查实际改动。
+8. 测试通过后总结修改和结果。
 
 演示会修改 `workspace_bug_demo/calculator.py`。再次演示前可恢复仓库中的初始 bug：
 
@@ -174,12 +194,12 @@ git checkout -- workspace_bug_demo/calculator.py
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests -v
-.\.venv\Scripts\python.exe -m py_compile llm.py tools.py agent.py context.py memory.py main.py
+.\.venv\Scripts\python.exe -m py_compile llm.py tools.py agent.py context.py memory.py main.py session.py changes.py
 .\.venv\Scripts\python.exe -m py_compile coding_tools/git_tools.py
 .\.venv\Scripts\python.exe -m pytest workspace_bug_demo -v
 ```
 
-最后一条命令在 Agent 修复前应有一项失败，确认并修复后应有两项通过。单元测试使用 Fake/Mock LLM，`tests/test_integration.py` 使用脚本化假模型离线验证包含写入确认的完整修复循环，均不需要真实 API Key。Git 工具测试会在临时仓库中配置仓库级测试身份，不依赖开发机或 CNB 的全局 Git 配置。
+最后一条命令在 Agent 修复前应有一项失败，确认并修复后应有两项通过。单元测试使用 Fake/Mock LLM，`tests/test_integration.py` 使用脚本化假模型离线验证包含写入确认的完整修复循环，均不需要真实 API Key。`tests/test_changes.py` 离线验证修改快照、手动回滚、路径安全和 pytest 失败提示。Git 工具测试会在临时仓库中配置仓库级测试身份，不依赖开发机或 CNB 的全局 Git 配置。
 
 ## 安全限制
 
@@ -190,6 +210,7 @@ git checkout -- workspace_bug_demo/calculator.py
 - pytest 参数采用白名单，命令连接、管道和重定向均会被拒绝。
 - Git 工具固定使用 `shell=False`，只提供 `status` 和 `diff`；不能提交、回滚、切换分支或推送。
 - `git_diff(path)` 复用工作区路径校验，输出最多 12000 字符。
+- 手动回滚使用会话内文件快照和相同的路径安全校验，不调用任何 Git 写入命令。
 
 这些限制适合课程演示，不等同于操作系统级沙箱。不要将该程序直接用于不可信代码或生产环境。
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 from agent import Agent, ApprovalCallback
@@ -24,6 +25,8 @@ from tools import ToolRegistry
 HELP_TEXT = """可用命令：
 /help     显示帮助
 /history  显示用户和助手的对话摘要
+/changes  显示最近一次 Agent 修改的文件
+/rollback 确认后回滚最近一次 Agent 修改
 /clear    清空当前会话上下文
 /new      创建一个新会话
 /exit     退出程序
@@ -91,6 +94,36 @@ def cli_approval_callback(tool_name: str, args: dict[str, Any]) -> bool:
         print("请输入 yes 或 no。")
 
 
+def rollback_with_confirmation(
+    session: AgentSession,
+    confirm: Callable[[], bool] | None = None,
+) -> str:
+    """Confirm and roll back the current session's most recent change set."""
+    if not session.change_tracker.has_changes:
+        return session.rollback()
+
+    print(session.describe_changes())
+    if confirm is None:
+        confirm = _prompt_rollback
+    if not confirm():
+        return "已取消回滚，文件未发生变化。"
+    return session.rollback()
+
+
+def _prompt_rollback() -> bool:
+    while True:
+        try:
+            answer = input("确认回滚以上文件？请输入 yes/no: ").strip().casefold()
+        except (EOFError, KeyboardInterrupt):
+            print("\n未获得确认，已取消回滚。")
+            return False
+        if answer in {"yes", "y"}:
+            return True
+        if answer in {"no", "n"}:
+            return False
+        print("请输入 yes 或 no。")
+
+
 def build_agent(approval_callback: ApprovalCallback | None = None) -> Agent:
     registry = ToolRegistry()
     for tool in (list_dir, read_file, write_file, edit_file, bash, git_status, git_diff):
@@ -111,7 +144,7 @@ def main() -> None:
         return
     context_manager = ContextManager(max_messages=20)
     session = AgentSession(agent, context_manager=context_manager)
-    print("Mini Coding Agent V1.1 已启动。输入 /help 查看命令。")
+    print("Mini Coding Agent V1.2-C 已启动。输入 /help 查看命令。")
     while True:
         try:
             user_input = input("\n任务> ").strip()
@@ -127,6 +160,10 @@ def main() -> None:
                 print(HELP_TEXT)
             elif command == "/history":
                 print(format_history(session.messages))
+            elif command == "/changes":
+                print(session.describe_changes())
+            elif command == "/rollback":
+                print(rollback_with_confirmation(session))
             elif command == "/clear":
                 session.clear()
                 print("当前会话已清空。")

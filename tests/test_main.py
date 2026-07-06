@@ -17,6 +17,8 @@ def test_main_reports_course_environment_errors(monkeypatch, capsys):
 def test_parse_command_supports_slash_commands_and_old_exit_aliases():
     assert main.parse_command(" /HELP ") == "/help"
     assert main.parse_command("/history") == "/history"
+    assert main.parse_command("/changes") == "/changes"
+    assert main.parse_command("/rollback") == "/rollback"
     assert main.parse_command("/clear") == "/clear"
     assert main.parse_command("/new") == "/new"
     assert main.parse_command("/exit") == "/exit"
@@ -75,3 +77,35 @@ def test_cli_approval_reprompts_then_accepts_no(monkeypatch, capsys):
 
     assert approved is False
     assert "请输入 yes 或 no" in capsys.readouterr().out
+
+
+def test_rollback_command_requires_confirmation(monkeypatch, tmp_path, capsys):
+    import importlib
+
+    from changes import ChangeTracker
+
+    safety_module = importlib.import_module("coding_tools.safety")
+    monkeypatch.setattr(safety_module, "PROJECT_ROOT", tmp_path)
+    target = tmp_path / "changed.py"
+    target.write_text("before\n", encoding="utf-8")
+    tracker = ChangeTracker()
+    tracker.begin_task()
+    tracker.record_before("changed.py")
+    target.write_text("after\n", encoding="utf-8")
+    tracker.finish_task()
+    session = SimpleNamespace(
+        change_tracker=tracker,
+        describe_changes=tracker.describe,
+        rollback=tracker.rollback,
+    )
+
+    declined = main.rollback_with_confirmation(session, confirm=lambda: False)
+
+    assert declined == "已取消回滚，文件未发生变化。"
+    assert target.read_text(encoding="utf-8") == "after\n"
+    assert "changed.py" in capsys.readouterr().out
+
+    approved = main.rollback_with_confirmation(session, confirm=lambda: True)
+
+    assert "已回滚" in approved
+    assert target.read_text(encoding="utf-8") == "before\n"

@@ -176,6 +176,7 @@ def test_no_cancels_write_and_records_rejection_in_session():
     )
     assert "用户拒绝执行 edit_file" in tool_message["content"]
     assert "工具未执行" in tool_message["content"]
+    assert session.change_tracker.has_changes is False
 
 
 def test_missing_callback_does_not_silently_allow_write():
