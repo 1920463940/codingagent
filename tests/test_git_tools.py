@@ -34,10 +34,11 @@ def create_repository(monkeypatch, tmp_path):
         cwd=repo,
         check=True,
     )
+    run_git(repo, "config", "commit.gpgsign", "false")
     tracked = repo / "tracked.txt"
     tracked.write_text("before\n", encoding="utf-8")
     run_git(repo, "add", "tracked.txt")
-    run_git(repo, "commit", "-m", "initial")
+    run_git(repo, "commit", "--no-gpg-sign", "-m", "initial")
     return tracked
 
 

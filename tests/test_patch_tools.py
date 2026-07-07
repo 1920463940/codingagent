@@ -269,10 +269,11 @@ def test_git_diff_sees_apply_patch_changes(monkeypatch, tmp_path):
     run_git(tmp_path, "init", "-b", "main")
     run_git(tmp_path, "config", "user.name", "Test User")
     run_git(tmp_path, "config", "user.email", "test@example.com")
+    run_git(tmp_path, "config", "commit.gpgsign", "false")
     target = tmp_path / "tracked.txt"
     target.write_text("before\n", encoding="utf-8")
     run_git(tmp_path, "add", "tracked.txt")
-    run_git(tmp_path, "commit", "-m", "initial")
+    run_git(tmp_path, "commit", "--no-gpg-sign", "-m", "initial")
     patch = make_patch("tracked.txt", "-before\n", "+after\n")
 
     apply_patch("tracked.txt", patch)

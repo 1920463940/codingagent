@@ -334,3 +334,135 @@ V1.2-B 已经支持写入前确认，但用户确认修改后，如果结果不�
 * 不放宽 bash 白名单
 * 不修改 coding_tools/safety.py 的安全边界
 ```
+
+---
+
+## Bug 修复 Issue 1：V1.4-B 测试 token 预算参数与 tiktoken 编码不兼容
+
+标题：
+
+```text
+修复 V1.4-B 中 3 个 context 测试在安装 tiktoken 时失败
+```
+
+正文：
+
+```markdown
+## 背景
+
+V1.4-B 新增了 `test_context.py` 中的 3 个 summary 相关测试。这些测试的 `max_tokens` 参数基于
+fallback 编码（`chars/4` 粗估）设置，但在安装 `tiktoken` 的环境下，`cl100k_base` 精确编码会产
+生与 fallback 不同的 token 计数，导致测试行为与预期不符：
+
+| 测试 | 问题 |
+| --- | --- |
+| `test_recent_messages_are_preferred` | 重复字符 `"x"*80` 在 tiktoken 下被高效压缩（仅 ~40 tokens），`max_tokens=80` 时全部消息未超预算，不触发压缩 |
+| `test_summary_message_is_generated_when_old_history_is_trimmed` | `max_tokens=80` 过小，summary message 本身已占 ~116 tokens，加上 system + latest 超出预算导致 summary 被丢弃 |
+| `test_summary_keeps_recent_complete_tool_chain_intact` | `max_tokens=120` 时 tiktoken 下全部消息仅 105 tokens，不触发压缩 |
+
+## 目标
+
+调整 3 个测试的参数，使测试同时兼容 tiktoken 精确编码和 fallback 粗估编码。
+
+## 已完成修复
+
+- `test_recent_messages_are_preferred`：old 消息改为唯一词汇拼接（`"word ".join(...)`）避免
+  tiktoken 压缩；`max_tokens` 80 → 150 以容纳 summary + 最近消息
+- `test_summary_message_is_generated_when_old_history_is_trimmed`：`max_tokens` 80 → 120
+  确保 summary 能容纳在预算内
+- `test_summary_keeps_recent_complete_tool_chain_intact`：`max_tokens` 120 → 90
+  确保 tiktoken 下也能触发压缩
+
+## 关联版本 / tag
+
+- `v1.4-b`
+
+## 验收方式
+
+- 运行 `python -m pytest tests/test_context.py -v`，19 项全部通过
+- 在有 `tiktoken` 和无 `tiktoken` 环境下均验证通过
+
+## 说明
+
+该 Issue 为 V1.4-B 发布后的 Bug 修复，问题发现于安装 tiktoken 后运行 test_context.py 时。
+```
+
+关闭评论：
+
+```text
+已修复并推送。测试参数已调整为兼容 tiktoken 和 fallback 两种编码方式。
+```
+
+---
+
+## Bug 修复 Issue 2：Git 工具测试因 CNB GPG 签名钩子失败
+
+标题：
+
+```text
+修复 test_git_tools.py 和 test_patch_tools.py 在 CNB 环境中因 GPG commit 签名失败
+```
+
+正文：
+
+```markdown
+## 背景
+
+CNB 开发环境在系统级 Git 配置（`/etc/gitconfig`）中强制开启了 commit GPG 签名：
+
+```ini
+[gpg]
+    program = /usr/local/bin/cnb-gpgsign
+[commit]
+    gpgsign = true
+```
+
+Git 工具测试（`test_git_tools.py`）和 patch 工具测试（`test_patch_tools.py`）在
+临时目录中创建测试 Git 仓库并执行 `git commit`。测试配置了本地 `user.name` 和
+`user.email`（`Test User` / `test@example.com`），但这些凭据不被 CNB 签名服务认可，
+导致 `git commit` 返回 403：
+
+```text
+error signing commit: error making request: 403 | Author is invalid
+```
+
+受影响的 7 个测试：
+
+- `test_git_status_returns_current_repository_status`
+- `test_git_diff_sees_worktree_changes`
+- `test_git_diff_can_be_limited_to_a_safe_path`
+- `test_git_diff_rejects_parent_directory_escape`
+- `test_git_diff_rejects_sensitive_git_metadata`
+- `test_git_diff_truncates_long_output`
+- `test_git_diff_sees_apply_patch_changes`
+
+## 目标
+
+禁用测试仓库的 commit GPG 签名，使测试在任何环境下都能正常执行 `git commit`。
+
+## 已完成修复
+
+- `tests/test_git_tools.py` 的 `create_repository()`：新增 `git config commit.gpgsign false`，
+  并将 `commit -m` 改为 `commit --no-gpg-sign -m`
+- `tests/test_patch_tools.py` 的 `test_git_diff_sees_apply_patch_changes`：同上
+
+## 关联版本 / tag
+
+- `v1.4-b`
+
+## 验收方式
+
+- 运行 `python -m pytest tests/test_git_tools.py tests/test_patch_tools.py -v`，全部通过
+- 运行 `python -m pytest tests/ -v`，108 项全部通过
+
+## 说明
+
+该 Issue 为 V1.4-B 发布后的 Bug 修复。测试代码本身正确设置了 `user.name` 和 `user.email`，
+问题只出现在 CNB 开发环境中因全局 GPG 签名策略导致。
+```
+
+关闭评论：
+
+```text
+已修复并推送。测试仓库显式禁用 GPG 签名，同时保留 `--no-gpg-sign` 标志作为双重保障。
+```

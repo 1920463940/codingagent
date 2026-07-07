@@ -106,14 +106,14 @@ def test_old_messages_are_removed_over_token_budget():
 def test_recent_messages_are_preferred():
     messages = [
         {"role": "system", "content": "system"},
-        {"role": "user", "content": "old " + ("x" * 80)},
-        {"role": "assistant", "content": "old answer " + ("x" * 80)},
+        {"role": "user", "content": "old message: " + " word ".join(str(i) for i in range(300))},
+        {"role": "assistant", "content": "old answer: " + " token ".join(str(i) for i in range(300))},
         {"role": "user", "content": "recent user"},
         {"role": "assistant", "content": "recent answer"},
         {"role": "user", "content": "latest"},
     ]
 
-    result = ContextManager(max_tokens=80).compress(messages)
+    result = ContextManager(max_tokens=150).compress(messages)
 
     assert messages[-1] in result
     assert messages[-2] in result
@@ -260,7 +260,7 @@ def test_summary_message_is_generated_when_old_history_is_trimmed():
         {"role": "user", "content": "latest question"},
     ]
 
-    result = ContextManager(max_tokens=80).compress(messages)
+    result = ContextManager(max_tokens=120).compress(messages)
     summaries = summary_messages(result)
 
     assert result[0] == messages[0]
@@ -351,7 +351,7 @@ def test_summary_keeps_recent_complete_tool_chain_intact():
         {"role": "user", "content": "latest"},
     ]
 
-    result = ContextManager(max_tokens=120).compress(messages)
+    result = ContextManager(max_tokens=90).compress(messages)
 
     assert summary_messages(result)
     assert recent_assistant in result
