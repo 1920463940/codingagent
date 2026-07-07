@@ -80,24 +80,22 @@ def test_session_applies_context_manager_before_agent_call():
     llm = FakeLLM([answer("新回答")])
     session = AgentSession(
         Agent(llm, FakeTools(), "system"),
-        context_manager=ContextManager(max_messages=4),
+        context_manager=ContextManager(max_tokens=20),
     )
     session.messages[:] = [
         {"role": "system", "content": "system"},
-        {"role": "user", "content": "u1"},
-        {"role": "assistant", "content": "a1"},
+        {"role": "user", "content": "u1 " + ("x" * 1000)},
+        {"role": "assistant", "content": "a1 " + ("x" * 1000)},
         {"role": "user", "content": "u2"},
         {"role": "assistant", "content": "a2"},
     ]
 
     session.ask("u3")
 
-    assert llm.calls[0]["messages"] == [
-        {"role": "system", "content": "system"},
-        {"role": "user", "content": "u2"},
-        {"role": "assistant", "content": "a2"},
-        {"role": "user", "content": "u3"},
-    ]
+    sent_messages = llm.calls[0]["messages"]
+    assert sent_messages[0] == {"role": "system", "content": "system"}
+    assert sent_messages[-1] == {"role": "user", "content": "u3"}
+    assert {"role": "user", "content": "u1 " + ("x" * 1000)} not in sent_messages
 
 
 def test_session_without_context_manager_keeps_original_behavior():
@@ -144,3 +142,27 @@ def test_clear_removes_recent_trace():
     session.clear()
 
     assert session.describe_trace() == "当前会话还没有可显示的运行轨迹。"
+
+
+def test_trace_survives_token_budget_context_compression():
+    llm = FakeLLM([answer("trace answer")])
+    session = AgentSession(
+        Agent(llm, FakeTools(), "system"),
+        context_manager=ContextManager(max_tokens=20),
+    )
+    session.messages.extend(
+        [
+            {"role": "user", "content": "old " + ("x" * 1000)},
+            {"role": "assistant", "content": "old answer " + ("x" * 1000)},
+        ]
+    )
+
+    session.ask("latest trace question")
+
+    assert "latest trace question" in session.describe_trace()
+    assert "trace answer" in session.generate_report()
+    assert llm.calls[0]["messages"][0] == {"role": "system", "content": "system"}
+    assert llm.calls[0]["messages"][-1] == {
+        "role": "user",
+        "content": "latest trace question",
+    }

@@ -2,7 +2,7 @@
 
 一个用于课程演示的多轮本地代码助手。项目通过 **LLM + ToolRegistry + Agent Loop + AgentSession** 展示模型如何持续理解对话、查看项目、读取代码、修改文件、运行测试，并根据工具结果继续工作。项目兼容课程 `exercises/_env.py` 配置模式，可在本地或 CNB 环境运行。
 
-当前版本为 **V1.3-A**：在多轮会话、上下文滑动窗口、只读 Git 审查、写入确认、修改记录、手动回滚和 `apply_patch` 的基础上，增加最近一次任务的运行轨迹与 Markdown 报告。
+当前版本为 **V1.4-A**：在多轮会话、写入确认、修改记录、手动回滚、`apply_patch` 和任务报告的基础上，将 ContextManager 升级为真实 token 预算裁剪。
 
 ## 版本里程碑
 
@@ -16,6 +16,7 @@
 | V1.2-C | 记录最近一次修改集，支持 `/changes`、确认式 `/rollback` 和 pytest 失败提示 |
 | V1.2-D | 新增单文件文本 `apply_patch` 补丁级编辑，并接入写入确认、修改记录和手动回滚 |
 | V1.3-A | 新增 `/trace` 和 `/report`，展示最近一次任务的执行过程与 Markdown 报告 |
+| V1.4-A | ContextManager 从基础消息滑动窗口升级为真实 token 预算裁剪 |
 
 ## 系统架构
 
@@ -133,7 +134,7 @@ CNB_TOKEN
 会话历史和任务轨迹只保存在当前 Python 进程中；退出程序后不会持久化。
 `/trace` 与 `/report` 只展示最近一次 `AgentSession.ask()` 的简短执行信息，包括工具调用、写入确认、测试摘要、修改文件和最终回答；不会写入磁盘，也不会打印完整工具结果、完整 patch/content、Token 或 API Key。
 
-CLI 默认最多向模型保留 20 条消息。裁剪只发生在新用户消息加入后、Agent Loop 开始前，因此当前任务执行中的工具调用链不会被中途裁剪。system message 和最新 user message 始终保留；无法完整容纳的 tool_calls/tool result 组会被整体丢弃。
+V1.1-C 引入了基础上下文滑动窗口；V1.4-A 将其升级为真实 token 预算裁剪。CLI 默认最多向模型保留约 8000 token 的上下文。裁剪只发生在新用户消息加入后、Agent Loop 开始前，因此当前任务执行中的工具调用链不会被中途裁剪。system message 和最新 user message 始终保留；无法完整容纳的 tool_calls/tool result 组会被整体丢弃。V1.4-A 不生成 summary message；历史摘要会留到 V1.4-B。
 
 ### 修改确认
 
@@ -226,7 +227,7 @@ git checkout -- workspace_bug_demo/calculator.py
 
 - `apply_patch` 当前是基础版单文件行级补丁，可继续升级为更完整的 unified diff 解析能力。
 - Memory 仅在进程内关键词搜索，可升级为持久化或向量检索。
-- ContextManager 当前按消息数量裁剪，可升级为真实 token 预算。
+- ContextManager 已支持真实 token 预算裁剪；后续 V1.4-B 可增加历史摘要 summary message。
 - 写入审批目前按单次工具调用确认，可升级为更精细的差异预览或批量审批。
 - 可增加执行隔离、重试与 Reflection 审查。
 - 后续可迁移到 Responses API，或增加 Web UI 和执行轨迹展示。
