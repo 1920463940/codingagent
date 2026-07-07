@@ -26,6 +26,8 @@ from tools import ToolRegistry
 HELP_TEXT = """可用命令：
 /help     显示帮助
 /history  显示用户和助手的对话摘要
+/trace    显示最近一次任务的运行轨迹
+/report   生成最近一次任务的 Markdown 报告
 /changes  显示最近一次 Agent 修改的文件
 /rollback 确认后回滚最近一次 Agent 修改
 /clear    清空当前会话上下文
@@ -154,7 +156,7 @@ def main() -> None:
         return
     context_manager = ContextManager(max_messages=20)
     session = AgentSession(agent, context_manager=context_manager)
-    print("Mini Coding Agent V1.2-D 已启动。输入 /help 查看命令。")
+    print("Mini Coding Agent V1.3-A 已启动。输入 /help 查看命令。")
     while True:
         try:
             user_input = input("\n任务> ").strip()
@@ -170,6 +172,10 @@ def main() -> None:
                 print(HELP_TEXT)
             elif command == "/history":
                 print(format_history(session.messages))
+            elif command == "/trace":
+                print(session.describe_trace())
+            elif command == "/report":
+                print(session.generate_report())
             elif command == "/changes":
                 print(session.describe_changes())
             elif command == "/rollback":

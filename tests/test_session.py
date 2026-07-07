@@ -118,3 +118,29 @@ def test_session_without_context_manager_keeps_original_behavior():
         {"role": "assistant", "content": "old answer"},
         {"role": "user", "content": "latest"},
     ]
+
+
+def test_session_ask_records_recent_trace():
+    session = AgentSession(Agent(FakeLLM([answer("trace answer")]), FakeTools(), "system"))
+
+    session.ask("trace question")
+
+    assert "trace question" in session.describe_trace()
+    assert "trace answer" in session.describe_trace()
+    assert "# 任务报告" in session.generate_report()
+
+
+def test_empty_trace_has_clear_message():
+    session = AgentSession(Agent(FakeLLM([answer("unused")]), FakeTools(), "system"))
+
+    assert session.describe_trace() == "当前会话还没有可显示的运行轨迹。"
+    assert session.generate_report() == "当前会话还没有可生成报告的任务轨迹。"
+
+
+def test_clear_removes_recent_trace():
+    session = AgentSession(Agent(FakeLLM([answer("trace answer")]), FakeTools(), "system"))
+    session.ask("trace question")
+
+    session.clear()
+
+    assert session.describe_trace() == "当前会话还没有可显示的运行轨迹。"

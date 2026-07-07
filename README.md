@@ -2,7 +2,7 @@
 
 一个用于课程演示的多轮本地代码助手。项目通过 **LLM + ToolRegistry + Agent Loop + AgentSession** 展示模型如何持续理解对话、查看项目、读取代码、修改文件、运行测试，并根据工具结果继续工作。项目兼容课程 `exercises/_env.py` 配置模式，可在本地或 CNB 环境运行。
 
-当前版本为 **V1.2-D**：在多轮会话、上下文滑动窗口、只读 Git 审查、写入确认、修改记录与手动回滚的基础上，增加单文件文本 `apply_patch` 补丁级编辑。
+当前版本为 **V1.3-A**：在多轮会话、上下文滑动窗口、只读 Git 审查、写入确认、修改记录、手动回滚和 `apply_patch` 的基础上，增加最近一次任务的运行轨迹与 Markdown 报告。
 
 ## 版本里程碑
 
@@ -15,6 +15,7 @@
 | V1.2-B | `write_file` / `edit_file` 执行前展示计划并等待用户确认 |
 | V1.2-C | 记录最近一次修改集，支持 `/changes`、确认式 `/rollback` 和 pytest 失败提示 |
 | V1.2-D | 新增单文件文本 `apply_patch` 补丁级编辑，并接入写入确认、修改记录和手动回滚 |
+| V1.3-A | 新增 `/trace` 和 `/report`，展示最近一次任务的执行过程与 Markdown 报告 |
 
 ## 系统架构
 
@@ -121,13 +122,16 @@ CNB_TOKEN
 | --- | --- |
 | `/help` | 显示命令帮助 |
 | `/history` | 显示 user/assistant 的简短历史，不显示工具输出 |
+| `/trace` | 显示最近一次任务的简短运行轨迹 |
+| `/report` | 生成最近一次任务的 Markdown 报告 |
 | `/changes` | 显示当前会话最近一次 Agent 修改的文件，不显示文件内容 |
 | `/rollback` | 确认后回滚当前会话最近一次 Agent 修改 |
 | `/clear` | 清空当前会话，只保留 system prompt |
 | `/new` | 创建一个新的 AgentSession |
 | `/exit`、`/quit` | 退出程序 |
 
-会话历史只保存在当前 Python 进程中；退出程序后不会持久化。
+会话历史和任务轨迹只保存在当前 Python 进程中；退出程序后不会持久化。
+`/trace` 与 `/report` 只展示最近一次 `AgentSession.ask()` 的简短执行信息，包括工具调用、写入确认、测试摘要、修改文件和最终回答；不会写入磁盘，也不会打印完整工具结果、完整 patch/content、Token 或 API Key。
 
 CLI 默认最多向模型保留 20 条消息。裁剪只发生在新用户消息加入后、Agent Loop 开始前，因此当前任务执行中的工具调用链不会被中途裁剪。system message 和最新 user message 始终保留；无法完整容纳的 tool_calls/tool result 组会被整体丢弃。
 
@@ -196,7 +200,7 @@ git checkout -- workspace_bug_demo/calculator.py
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests -v
-.\.venv\Scripts\python.exe -m py_compile llm.py tools.py agent.py context.py memory.py main.py session.py changes.py
+.\.venv\Scripts\python.exe -m py_compile llm.py tools.py agent.py context.py memory.py main.py session.py changes.py trace.py
 .\.venv\Scripts\python.exe -m py_compile coding_tools/git_tools.py
 .\.venv\Scripts\python.exe -m py_compile coding_tools/patch_tools.py
 .\.venv\Scripts\python.exe -m pytest workspace_bug_demo -v

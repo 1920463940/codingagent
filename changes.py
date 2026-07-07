@@ -26,6 +26,7 @@ class ChangeTracker:
     def __init__(self) -> None:
         self._current: dict[str, FileChange] | None = None
         self._last: dict[str, FileChange] = {}
+        self._last_task_changes: dict[str, FileChange] = {}
 
     @property
     def last_changes(self) -> tuple[FileChange, ...]:
@@ -35,8 +36,13 @@ class ChangeTracker:
     def has_changes(self) -> bool:
         return bool(self._last)
 
+    @property
+    def last_task_changes(self) -> tuple[FileChange, ...]:
+        return tuple(self._last_task_changes.values())
+
     def begin_task(self) -> None:
         self._current = {}
+        self._last_task_changes = {}
 
     def record_before(self, path: str) -> None:
         """Record one safe path once, immediately before its first write."""
@@ -89,6 +95,7 @@ class ChangeTracker:
 
         if changed:
             self._last = changed
+        self._last_task_changes = changed
         self._current = None
 
     def describe(self) -> str:
@@ -139,3 +146,4 @@ class ChangeTracker:
     def clear(self) -> None:
         self._current = None
         self._last = {}
+        self._last_task_changes = {}
