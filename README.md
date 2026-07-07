@@ -2,7 +2,7 @@
 
 一个用于课程演示的多轮本地代码助手。项目通过 **LLM + ToolRegistry + Agent Loop + AgentSession** 展示模型如何持续理解对话、查看项目、读取代码、修改文件、运行测试，并根据工具结果继续工作。项目兼容课程 `exercises/_env.py` 配置模式，可在本地或 CNB 环境运行。
 
-当前版本为 **V1.4-A**：在多轮会话、写入确认、修改记录、手动回滚、`apply_patch` 和任务报告的基础上，将 ContextManager 升级为真实 token 预算裁剪。
+当前版本为 **V1.4-B**：在真实 token 预算裁剪基础上，增加模板生成的历史会话摘要 summary message，减少旧上下文被裁剪后的信息丢失。
 
 ## 版本里程碑
 
@@ -17,6 +17,7 @@
 | V1.2-D | 新增单文件文本 `apply_patch` 补丁级编辑，并接入写入确认、修改记录和手动回滚 |
 | V1.3-A | 新增 `/trace` 和 `/report`，展示最近一次任务的执行过程与 Markdown 报告 |
 | V1.4-A | ContextManager 从基础消息滑动窗口升级为真实 token 预算裁剪 |
+| V1.4-B | 超出 token budget 时生成安全的历史摘要 summary message，不调用真实 LLM |
 
 ## 系统架构
 
@@ -52,7 +53,7 @@ coding_tools
 - `tools.py`：注册 Python 函数，生成课程兼容或 strict 增强的 OpenAI function schema，并执行工具。
 - `agent.py`：循环处理模型回复、工具参数、工具结果、写入审批和最大迭代次数。
 - `session.py`：保存当前进程内的多轮消息，让后续问题复用历史上下文。
-- `context.py`：使用滑动窗口限制多轮消息数量，并将 tool_calls 与对应 tool result 作为完整组保留。
+- `context.py`：基于 token budget 裁剪多轮消息，生成安全的历史摘要，并将 tool_calls 与对应 tool result 作为完整组保留。
 - `changes.py`：保存当前会话最近一次 Agent 修改集，并使用工作区路径校验执行手动回滚。
 - `memory.py`：提供轻量级内存记录和大小写不敏感的关键词搜索。
 - `coding_tools/`：安全的目录、读取、写入、替换和测试命令工具。
@@ -134,7 +135,9 @@ CNB_TOKEN
 会话历史和任务轨迹只保存在当前 Python 进程中；退出程序后不会持久化。
 `/trace` 与 `/report` 只展示最近一次 `AgentSession.ask()` 的简短执行信息，包括工具调用、写入确认、测试摘要、修改文件和最终回答；不会写入磁盘，也不会打印完整工具结果、完整 patch/content、Token 或 API Key。
 
-V1.1-C 引入了基础上下文滑动窗口；V1.4-A 将其升级为真实 token 预算裁剪。CLI 默认最多向模型保留约 8000 token 的上下文。裁剪只发生在新用户消息加入后、Agent Loop 开始前，因此当前任务执行中的工具调用链不会被中途裁剪。system message 和最新 user message 始终保留；无法完整容纳的 tool_calls/tool result 组会被整体丢弃。V1.4-A 不生成 summary message；历史摘要会留到 V1.4-B。
+V1.1-C 引入了基础上下文滑动窗口；V1.4-A 将其升级为真实 token 预算裁剪；V1.4-B 在旧消息被裁剪时增加模板生成的 summary message。CLI 默认最多向模型保留约 8000 token 的上下文。裁剪只发生在新用户消息加入后、Agent Loop 开始前，因此当前任务执行中的工具调用链不会被中途裁剪。system message 和最新 user message 始终保留；无法完整容纳的 tool_calls/tool result 组会被整体丢弃。
+
+summary message 使用确定性模板生成，不调用真实 LLM。它只保留用户历史目标、关键工具、相关文件路径、写入确认、测试结果和最近回答的短摘要；不会保存完整文件内容、完整 patch、超长 pytest 输出或 git diff，并会对 API Key、Token、Password、Authorization 等敏感字段替换为 `<redacted>`。summary 本身也计入 token budget；如果预算太小，会优先丢弃 summary，但不会丢弃 system message 和最新 user message。
 
 ### 修改确认
 
@@ -227,7 +230,7 @@ git checkout -- workspace_bug_demo/calculator.py
 
 - `apply_patch` 当前是基础版单文件行级补丁，可继续升级为更完整的 unified diff 解析能力。
 - Memory 仅在进程内关键词搜索，可升级为持久化或向量检索。
-- ContextManager 已支持真实 token 预算裁剪；后续 V1.4-B 可增加历史摘要 summary message。
+- ContextManager 已支持真实 token 预算裁剪和模板式 summary message；后续可继续优化摘要质量或增加可配置预算。
 - 写入审批目前按单次工具调用确认，可升级为更精细的差异预览或批量审批。
 - 可增加执行隔离、重试与 Reflection 审查。
 - 后续可迁移到 Responses API，或增加 Web UI 和执行轨迹展示。

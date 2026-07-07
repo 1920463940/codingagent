@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 from context import (
     ContextManager,
+    SUMMARY_PREFIX,
     count_message_tokens,
     count_messages_tokens,
     should_compress,
@@ -27,6 +28,15 @@ def assistant_with_tools(*call_ids, arguments="{}"):
 
 def tool_result(call_id, content="ok"):
     return {"role": "tool", "tool_call_id": call_id, "content": content}
+
+
+def summary_messages(messages):
+    return [
+        message
+        for message in messages
+        if message.get("role") == "system"
+        and str(message.get("content", "")).startswith(SUMMARY_PREFIX)
+    ]
 
 
 def test_token_count_covers_role_content_tool_calls_and_tool_ids():
@@ -144,7 +154,11 @@ def test_tool_call_chain_is_dropped_when_it_cannot_fit():
 
     result = ContextManager(max_tokens=60).compress(messages)
 
-    assert result == [messages[0], messages[-1]]
+    assert result[0] == messages[0]
+    assert result[-1] == messages[-1]
+    assert assistant not in result
+    assert not any(message.get("role") == "tool" for message in result)
+    assert summary_messages(result)
 
 
 def test_incomplete_tool_call_chain_is_dropped_entirely():
@@ -229,3 +243,116 @@ def test_fallback_without_tiktoken_still_counts(monkeypatch):
 
     assert should_compress(messages, max_tokens=1) is True
     assert ContextManager(max_tokens=30).compress(messages)[-1] == messages[-1]
+
+
+def test_summary_message_is_generated_when_old_history_is_trimmed():
+    messages = [
+        {"role": "system", "content": "system"},
+        {
+            "role": "user",
+            "content": "Please fix API_KEY=secret-123 in workspace_bug_demo/calculator.py "
+            + ("x " * 100),
+        },
+        {
+            "role": "assistant",
+            "content": "I inspected the old issue and found a bug. " + ("y " * 100),
+        },
+        {"role": "user", "content": "latest question"},
+    ]
+
+    result = ContextManager(max_tokens=80).compress(messages)
+    summaries = summary_messages(result)
+
+    assert result[0] == messages[0]
+    assert result[-1] == messages[-1]
+    assert summaries
+    summary = summaries[0]["content"]
+    assert "Historical user goals" in summary
+    assert "workspace_bug_demo/calculator.py" in summary
+    assert "<redacted>" in summary
+    assert "secret-123" not in summary
+
+
+def test_no_summary_message_when_under_token_budget():
+    messages = [
+        {"role": "system", "content": "system"},
+        {"role": "user", "content": "old"},
+        {"role": "assistant", "content": "old answer"},
+        {"role": "user", "content": "latest"},
+    ]
+
+    result = ContextManager(max_tokens=1000).compress(messages)
+
+    assert result == messages
+    assert summary_messages(result) == []
+
+
+def test_summary_does_not_include_full_patch_or_sensitive_content():
+    patch = "\n".join(f"+very long patch line {index} password=hidden-{index}" for index in range(80))
+    assistant = {
+        "role": "assistant",
+        "content": None,
+        "tool_calls": [
+            {
+                "id": "call-1",
+                "type": "function",
+                "function": {
+                    "name": "apply_patch",
+                    "arguments": '{"path":"src/app.py","patch":"' + patch + '"}',
+                },
+            }
+        ],
+    }
+    messages = [
+        {"role": "system", "content": "system"},
+        {"role": "user", "content": "modify src/app.py"},
+        assistant,
+        tool_result("call-1", "用户已确认执行 apply_patch，exit_code: 1，pytest failed"),
+        {"role": "user", "content": "latest"},
+    ]
+
+    result = ContextManager(max_tokens=90).compress(messages)
+    summary = summary_messages(result)[0]["content"]
+
+    assert "apply_patch" in summary
+    assert "src/app.py" in summary
+    assert "write tool confirmed by user" in summary
+    assert "tests failed or need more fixes" in summary
+    assert "hidden-1" not in summary
+    assert "very long patch line 79" not in summary
+
+
+def test_summary_counts_against_token_budget_and_can_be_dropped():
+    messages = [
+        {"role": "system", "content": "system"},
+        {"role": "user", "content": "old " + ("x" * 400)},
+        {"role": "assistant", "content": "old answer " + ("y" * 400)},
+        {"role": "user", "content": "latest " + ("z" * 400)},
+    ]
+
+    result = ContextManager(max_tokens=1).compress(messages)
+
+    assert result == [messages[0], messages[-1]]
+    assert summary_messages(result) == []
+
+
+def test_summary_keeps_recent_complete_tool_chain_intact():
+    old_assistant = assistant_with_tools("old-call", arguments='{"path":"old.py"}')
+    recent_assistant = assistant_with_tools("recent-call", arguments='{"path":"recent.py"}')
+    recent_result = tool_result("recent-call", "read recent.py")
+    messages = [
+        {"role": "system", "content": "system"},
+        {"role": "user", "content": "old task " + ("x" * 200)},
+        old_assistant,
+        tool_result("old-call", "read old.py"),
+        {"role": "user", "content": "recent task"},
+        recent_assistant,
+        recent_result,
+        {"role": "user", "content": "latest"},
+    ]
+
+    result = ContextManager(max_tokens=120).compress(messages)
+
+    assert summary_messages(result)
+    assert recent_assistant in result
+    assert recent_result in result
