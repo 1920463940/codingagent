@@ -88,6 +88,10 @@ def test_read_only_tool_does_not_request_approval(tool_name, arguments):
             "write_file",
             '{"path":"a.py","content":"print(1)"}',
         ),
+        (
+            "apply_patch",
+            '{"path":"a.py","patch":"@@\\n-x\\n+y\\n"}',
+        ),
     ],
 )
 def test_write_tools_request_approval_before_execution(tool_name, arguments):

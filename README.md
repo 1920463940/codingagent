@@ -2,7 +2,7 @@
 
 一个用于课程演示的多轮本地代码助手。项目通过 **LLM + ToolRegistry + Agent Loop + AgentSession** 展示模型如何持续理解对话、查看项目、读取代码、修改文件、运行测试，并根据工具结果继续工作。项目兼容课程 `exercises/_env.py` 配置模式，可在本地或 CNB 环境运行。
 
-当前版本为 **V1.2-C**：在多轮会话、上下文滑动窗口、只读 Git 审查和写入确认的基础上，增加会话级修改记录、手动回滚与测试失败恢复提示。
+当前版本为 **V1.2-D**：在多轮会话、上下文滑动窗口、只读 Git 审查、写入确认、修改记录与手动回滚的基础上，增加单文件文本 `apply_patch` 补丁级编辑。
 
 ## 版本里程碑
 
@@ -14,6 +14,7 @@
 | V1.2-A | 只读 `git_status` / `git_diff` 工具 |
 | V1.2-B | `write_file` / `edit_file` 执行前展示计划并等待用户确认 |
 | V1.2-C | 记录最近一次修改集，支持 `/changes`、确认式 `/rollback` 和 pytest 失败提示 |
+| V1.2-D | 新增单文件文本 `apply_patch` 补丁级编辑，并接入写入确认、修改记录和手动回滚 |
 
 ## 系统架构
 
@@ -132,13 +133,13 @@ CLI 默认最多向模型保留 20 条消息。裁剪只发生在新用户消息
 
 ### 修改确认
 
-当 Agent 准备调用 `write_file` 或 `edit_file` 时，CLI 会展示工具名称和参数形式的修改计划。输入 `yes` 或 `y` 后才会执行；输入 `no` 或 `n` 会取消修改并立即返回取消说明。未配置审批回调或确认过程异常时默认拒绝写入。
+当 Agent 准备调用 `write_file`、`edit_file` 或 `apply_patch` 时，CLI 会展示工具名称和参数形式的修改计划。输入 `yes` 或 `y` 后才会执行；输入 `no` 或 `n` 会取消修改并立即返回取消说明。未配置审批回调或确认过程异常时默认拒绝写入。
 
 `list_dir`、`read_file`、白名单内的 `bash`、`git_status` 和 `git_diff` 是只读或受限执行工具，不触发修改确认。审批结果会写入对应的 tool result，保留在当前 `AgentSession.messages` 中，并与 assistant tool_calls 组成合法、完整的工具调用链。
 
 ### 修改记录与手动回滚
 
-每次 `AgentSession.ask()` 是一个修改记录单元。用户批准 `write_file` 或 `edit_file` 后，Agent 会在工具真正执行前记录文件状态：
+每次 `AgentSession.ask()` 是一个修改记录单元。用户批准 `write_file`、`edit_file` 或 `apply_patch` 后，Agent 会在工具真正执行前记录文件状态：
 
 - 已存在文件保存第一次修改前的 UTF-8 内容。
 - 原本不存在的文件标记为新建文件。
@@ -186,6 +187,7 @@ git checkout -- workspace_bug_demo/calculator.py
 | `read_file` | 读取 UTF-8 文本并限制返回长度 | 否 |
 | `write_file` | 写入文本并按需创建父目录 | 是 |
 | `edit_file` | 对文件执行精确字符串替换 | 是 |
+| `apply_patch` | 对单个文本文件应用 unified diff 风格补丁 | 是 |
 | `bash` | 在白名单内运行 pytest 或 py_compile | 否 |
 | `git_status` | 只读查看当前工作区的简短 Git 状态 | 否 |
 | `git_diff` | 只读查看相对 HEAD 的全部或指定路径差异 | 否 |
@@ -196,6 +198,7 @@ git checkout -- workspace_bug_demo/calculator.py
 .\.venv\Scripts\python.exe -m pytest tests -v
 .\.venv\Scripts\python.exe -m py_compile llm.py tools.py agent.py context.py memory.py main.py session.py changes.py
 .\.venv\Scripts\python.exe -m py_compile coding_tools/git_tools.py
+.\.venv\Scripts\python.exe -m py_compile coding_tools/patch_tools.py
 .\.venv\Scripts\python.exe -m pytest workspace_bug_demo -v
 ```
 
@@ -210,13 +213,14 @@ git checkout -- workspace_bug_demo/calculator.py
 - pytest 参数采用白名单，命令连接、管道和重定向均会被拒绝。
 - Git 工具固定使用 `shell=False`，只提供 `status` 和 `diff`；不能提交、回滚、切换分支或推送。
 - `git_diff(path)` 复用工作区路径校验，输出最多 12000 字符。
+- `apply_patch` 仅支持单文件 UTF-8 文本补丁，最大 20000 字符；不支持多文件 patch、rename、delete 或 binary patch。
 - 手动回滚使用会话内文件快照和相同的路径安全校验，不调用任何 Git 写入命令。
 
 这些限制适合课程演示，不等同于操作系统级沙箱。不要将该程序直接用于不可信代码或生产环境。
 
 ## 当前不足与改进方向
 
-- `edit_file` 是字符串替换，可升级为 AST 或补丁编辑。
+- `apply_patch` 当前是基础版单文件行级补丁，可继续升级为更完整的 unified diff 解析能力。
 - Memory 仅在进程内关键词搜索，可升级为持久化或向量检索。
 - ContextManager 当前按消息数量裁剪，可升级为真实 token 预算。
 - 写入审批目前按单次工具调用确认，可升级为更精细的差异预览或批量审批。

@@ -8,6 +8,7 @@ from typing import Any
 
 from agent import Agent, ApprovalCallback
 from coding_tools import (
+    apply_patch,
     bash,
     edit_file,
     git_diff,
@@ -126,7 +127,16 @@ def _prompt_rollback() -> bool:
 
 def build_agent(approval_callback: ApprovalCallback | None = None) -> Agent:
     registry = ToolRegistry()
-    for tool in (list_dir, read_file, write_file, edit_file, bash, git_status, git_diff):
+    for tool in (
+        list_dir,
+        read_file,
+        write_file,
+        edit_file,
+        apply_patch,
+        bash,
+        git_status,
+        git_diff,
+    ):
         registry.register(tool)
     return Agent(
         LLMClient(),
@@ -144,7 +154,7 @@ def main() -> None:
         return
     context_manager = ContextManager(max_messages=20)
     session = AgentSession(agent, context_manager=context_manager)
-    print("Mini Coding Agent V1.2-C 已启动。输入 /help 查看命令。")
+    print("Mini Coding Agent V1.2-D 已启动。输入 /help 查看命令。")
     while True:
         try:
             user_input = input("\n任务> ").strip()

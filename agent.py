@@ -9,7 +9,7 @@ from typing import Any
 from changes import ChangeTracker
 
 ApprovalCallback = Callable[[str, dict[str, Any]], bool]
-APPROVAL_REQUIRED_TOOLS = frozenset({"write_file", "edit_file"})
+APPROVAL_REQUIRED_TOOLS = frozenset({"write_file", "edit_file", "apply_patch"})
 PYTEST_FAILURE_HINT = (
     "提示: pytest 未通过。你可以继续修复，或使用 /changes 查看最近修改、"
     "使用 /rollback 手动回滚。"
