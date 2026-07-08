@@ -158,7 +158,7 @@ def main() -> None:
         return
     context_manager = ContextManager(max_tokens=8000)
     session = AgentSession(agent, context_manager=context_manager)
-    print("Mini Coding Agent V1.4-C 已启动。输入 /help 查看命令。")
+    print("Mini Coding Agent V1.7 已启动。输入 /help 查看命令。")
     while True:
         try:
             user_input = input("\n任务> ").strip()

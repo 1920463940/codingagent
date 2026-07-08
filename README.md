@@ -2,7 +2,7 @@
 
 一个用于课程演示的多轮本地代码助手。项目通过 **LLM + ToolRegistry + Agent Loop + AgentSession** 展示模型如何持续理解对话、查看项目、读取代码、修改文件、运行测试，并根据工具结果继续工作。项目兼容课程 `exercises/_env.py` 配置模式，可在本地或 CNB 环境运行。
 
-当前版本为 **V1.6**：新增 CNB CI 自动测试流程，每次 push 后自动运行单元测试、离线评测和语法检查。
+当前版本为 **V1.7**：新增课堂演示脚本、答辩流程和 `demo_workspace` 示例工程，方便稳定复现核心能力展示。
 
 ## 版本里程碑
 
@@ -21,6 +21,7 @@
 | V1.4-C | 新增 `/context` 和 `/context-detail`，展示上下文 token 预算、summary 和裁剪详情 |
 | V1.5 | 新增离线 eval 评测集，覆盖修 bug、拒绝写入、patch 恢复、pytest 失败续修和上下文观测 |
 | V1.6 | 新增 CNB CI 自动测试，push 后运行 pytest、离线 eval 和 py_compile |
+| V1.7 | 新增课堂演示脚本、答辩流程、demo_workspace 和 demo_check |
 
 ## 系统架构
 
@@ -241,15 +242,47 @@ python -m py_compile scripts/run_evals.py
 
 CI 使用 Fake/Mock/ScriptedLLM，不调用真实 LLM API，不需要 API Key，也不依赖 `.env`。更多说明见 [docs/ci.md](docs/ci.md)。
 
+## 演示与答辩流程
+
+V1.7 新增完整课堂演示材料，详见 [docs/demo-script.md](docs/demo-script.md)。
+
+演示前检查资产：
+
+```bash
+python scripts/demo_check.py
+```
+
+启动交互式 Agent：
+
+```bash
+python main.py
+```
+
+演示任务建议输入：
+
+```text
+请检查 demo_workspace 项目，修复测试不通过的问题，并说明你修改了什么。
+```
+
+演示流程会覆盖写入确认 yes/no、`/changes`、`/trace`、`/report`、`/context`、`/context-detail`、离线评测和 CI 自动测试说明。`demo_workspace/calculator.py` 中故意保留 `add(a, b)` 的减法 bug，用于现场让 Agent 修复；不要提前提交修复结果。
+
+也可以运行离线评测作为稳定性展示：
+
+```bash
+python scripts/run_evals.py
+```
+
 ## 测试
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests -v
 .\.venv\Scripts\python.exe scripts\run_evals.py
+.\.venv\Scripts\python.exe scripts\demo_check.py
 .\.venv\Scripts\python.exe -m py_compile llm.py tools.py agent.py context.py memory.py main.py session.py changes.py trace.py
 .\.venv\Scripts\python.exe -m py_compile coding_tools/git_tools.py
 .\.venv\Scripts\python.exe -m py_compile coding_tools/patch_tools.py
 .\.venv\Scripts\python.exe -m py_compile scripts/run_evals.py
+.\.venv\Scripts\python.exe -m py_compile scripts/demo_check.py
 .\.venv\Scripts\python.exe -m pytest workspace_bug_demo -v
 ```
 
