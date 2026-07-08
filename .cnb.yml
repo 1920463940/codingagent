@@ -11,3 +11,25 @@ $:
             - python -m venv .venv
             - . .venv/bin/activate
             - python -m pip install -r requirements.txt
+
+main:
+  push:
+    - docker:
+        image: docker.cnb.cool/examples/language/python-3
+      stages:
+        - name: install dependencies
+          script:
+            - python -m venv .venv
+            - .venv/bin/python -m pip install -r requirements.txt
+        - name: run unit tests
+          script:
+            - .venv/bin/python -m pytest tests -v
+        - name: run offline evals
+          script:
+            - .venv/bin/python scripts/run_evals.py
+        - name: py compile project
+          script:
+            - .venv/bin/python -m py_compile llm.py tools.py agent.py context.py memory.py main.py session.py changes.py trace.py coding_tools/git_tools.py coding_tools/patch_tools.py
+        - name: py compile eval runner
+          script:
+            - .venv/bin/python -m py_compile scripts/run_evals.py

@@ -2,7 +2,7 @@
 
 一个用于课程演示的多轮本地代码助手。项目通过 **LLM + ToolRegistry + Agent Loop + AgentSession** 展示模型如何持续理解对话、查看项目、读取代码、修改文件、运行测试，并根据工具结果继续工作。项目兼容课程 `exercises/_env.py` 配置模式，可在本地或 CNB 环境运行。
 
-当前版本为 **V1.5**：新增离线评测集与稳定性基准，用 ScriptedLLM 驱动真实 Agent Loop 和真实工具，验证核心能力可重复回归。
+当前版本为 **V1.6**：新增 CNB CI 自动测试流程，每次 push 后自动运行单元测试、离线评测和语法检查。
 
 ## 版本里程碑
 
@@ -20,6 +20,7 @@
 | V1.4-B | 超出 token budget 时生成安全的历史摘要 summary message，不调用真实 LLM |
 | V1.4-C | 新增 `/context` 和 `/context-detail`，展示上下文 token 预算、summary 和裁剪详情 |
 | V1.5 | 新增离线 eval 评测集，覆盖修 bug、拒绝写入、patch 恢复、pytest 失败续修和上下文观测 |
+| V1.6 | 新增 CNB CI 自动测试，push 后运行 pytest、离线 eval 和 py_compile |
 
 ## 系统架构
 
@@ -226,6 +227,19 @@ V1.5 新增可重复运行的离线评测集：
 - `summary_context_observability`
 
 成功时每个 case 输出 `PASS` 并返回退出码 0；失败时输出失败 case、原因和已执行步骤，并返回非 0。
+
+## CI 自动测试
+
+V1.6 在 `.cnb.yml` 中新增 `main: push` CI pipeline。每次推送到 `main` 后，CNB 会自动创建虚拟环境、安装 `requirements.txt`，并运行：
+
+```bash
+python -m pytest tests -v
+python scripts/run_evals.py
+python -m py_compile llm.py tools.py agent.py context.py memory.py main.py session.py changes.py trace.py coding_tools/git_tools.py coding_tools/patch_tools.py
+python -m py_compile scripts/run_evals.py
+```
+
+CI 使用 Fake/Mock/ScriptedLLM，不调用真实 LLM API，不需要 API Key，也不依赖 `.env`。更多说明见 [docs/ci.md](docs/ci.md)。
 
 ## 测试
 
