@@ -2,7 +2,7 @@
 
 一个用于课程演示的多轮本地代码助手。项目通过 **LLM + ToolRegistry + Agent Loop + AgentSession** 展示模型如何持续理解对话、查看项目、读取代码、修改文件、运行测试，并根据工具结果继续工作。项目兼容课程 `exercises/_env.py` 配置模式，可在本地或 CNB 环境运行。
 
-当前版本为 **V1.4-C**：在真实 token 预算裁剪和 summary message 的基础上，增加上下文管理可观测性，可通过 CLI 查看当前上下文状态和最近一次裁剪详情。
+当前版本为 **V1.5**：新增离线评测集与稳定性基准，用 ScriptedLLM 驱动真实 Agent Loop 和真实工具，验证核心能力可重复回归。
 
 ## 版本里程碑
 
@@ -19,6 +19,7 @@
 | V1.4-A | ContextManager 从基础消息滑动窗口升级为真实 token 预算裁剪 |
 | V1.4-B | 超出 token budget 时生成安全的历史摘要 summary message，不调用真实 LLM |
 | V1.4-C | 新增 `/context` 和 `/context-detail`，展示上下文 token 预算、summary 和裁剪详情 |
+| V1.5 | 新增离线 eval 评测集，覆盖修 bug、拒绝写入、patch 恢复、pytest 失败续修和上下文观测 |
 
 ## 系统架构
 
@@ -205,17 +206,40 @@ git checkout -- workspace_bug_demo/calculator.py
 | `git_status` | 只读查看当前工作区的简短 Git 状态 | 否 |
 | `git_diff` | 只读查看相对 HEAD 的全部或指定路径差异 | 否 |
 
+## 评测集
+
+V1.5 新增可重复运行的离线评测集：
+
+```powershell
+.\.venv\Scripts\python.exe scripts\run_evals.py
+```
+
+评测使用 `ScriptedLLM` 返回预设 assistant 消息和 tool_calls，不调用真实 LLM API，不需要 API Key。每个 eval case 都会创建独立临时 workspace，并通过现有路径安全校验运行真实工具，不污染项目目录。
+
+当前 eval cases 覆盖：
+
+- `simple_bug_fix`
+- `multi_file_read_single_file_edit`
+- `write_rejected_continue`
+- `patch_fail_recover`
+- `pytest_fail_then_fix`
+- `summary_context_observability`
+
+成功时每个 case 输出 `PASS` 并返回退出码 0；失败时输出失败 case、原因和已执行步骤，并返回非 0。
+
 ## 测试
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests -v
+.\.venv\Scripts\python.exe scripts\run_evals.py
 .\.venv\Scripts\python.exe -m py_compile llm.py tools.py agent.py context.py memory.py main.py session.py changes.py trace.py
 .\.venv\Scripts\python.exe -m py_compile coding_tools/git_tools.py
 .\.venv\Scripts\python.exe -m py_compile coding_tools/patch_tools.py
+.\.venv\Scripts\python.exe -m py_compile scripts/run_evals.py
 .\.venv\Scripts\python.exe -m pytest workspace_bug_demo -v
 ```
 
-最后一条命令在 Agent 修复前应有一项失败，确认并修复后应有两项通过。单元测试使用 Fake/Mock LLM，`tests/test_integration.py` 使用脚本化假模型离线验证包含写入确认的完整修复循环，均不需要真实 API Key。`tests/test_changes.py` 离线验证修改快照、手动回滚、路径安全和 pytest 失败提示。Git 工具测试会在临时仓库中配置仓库级测试身份，不依赖开发机或 CNB 的全局 Git 配置。
+最后一条命令在 Agent 修复前应有一项失败，确认并修复后应有两项通过。单元测试使用 Fake/Mock LLM，`tests/test_integration.py` 使用脚本化假模型离线验证包含写入确认的完整修复循环，均不需要真实 API Key。`tests/test_changes.py` 离线验证修改快照、手动回滚、路径安全和 pytest 失败提示。`scripts/run_evals.py` 负责更高层的稳定性基准。Git 工具测试会在临时仓库中配置仓库级测试身份，不依赖开发机或 CNB 的全局 Git 配置。
 
 ## 安全限制
 
