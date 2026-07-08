@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import dataclass
 import re
 from typing import Any
 
@@ -30,6 +31,64 @@ SENSITIVE_PATTERN = re.compile(
 SENSITIVE_NAME_PATTERN = re.compile(
     r"(?i)\b(api_key|apikey|token|access_token|secret|password|authorization|OPENAI_API_KEY|CNB_TOKEN)\b"
 )
+
+
+@dataclass(frozen=True)
+class ContextOverview:
+    message_count: int
+    token_count: int
+    max_tokens: int
+    over_budget: bool
+    has_summary: bool
+    has_system: bool
+    has_latest_user: bool
+    token_estimator: str
+
+    def describe(self) -> str:
+        return "\n".join(
+            [
+                "当前上下文概览：",
+                f"- messages 数量: {self.message_count}",
+                f"- 估算 token 数: {self.token_count}",
+                f"- max token budget: {self.max_tokens}",
+                f"- 是否超过预算: {'是' if self.over_budget else '否'}",
+                f"- 是否存在 summary message: {'是' if self.has_summary else '否'}",
+                f"- system message 是否存在: {'是' if self.has_system else '否'}",
+                f"- 最新 user message 是否存在: {'是' if self.has_latest_user else '否'}",
+                f"- token 估算方式: {self.token_estimator}",
+            ]
+        )
+
+
+@dataclass(frozen=True)
+class ContextCompressionStats:
+    before_message_count: int
+    after_message_count: int
+    before_token_count: int
+    after_token_count: int
+    dropped_message_count: int
+    summary_generated: bool
+    summary_retained: bool
+    tool_call_chain_complete: bool
+    dropped_tool_call_groups: int
+    token_estimator: str
+
+    def describe(self) -> str:
+        return "\n".join(
+            [
+                "最近一次上下文裁剪详情：",
+                f"- 裁剪前消息数: {self.before_message_count}",
+                f"- 裁剪后消息数: {self.after_message_count}",
+                f"- 裁剪前 token 数: {self.before_token_count}",
+                f"- 裁剪后 token 数: {self.after_token_count}",
+                f"- 被裁掉消息数: {self.dropped_message_count}",
+                f"- 是否生成 summary message: {'是' if self.summary_generated else '否'}",
+                f"- summary message 是否被保留: {'是' if self.summary_retained else '否'}",
+                f"- tool_call 链是否完整: {'是' if self.tool_call_chain_complete else '否'}",
+                f"- 丢弃的 tool_call 组数量: {self.dropped_tool_call_groups}",
+                f"- token 估算方式: {self.token_estimator}",
+            ]
+        )
 
 
 def _message_role(message: Any) -> str | None:
@@ -240,6 +299,49 @@ def _message_groups(messages: list[Any]) -> list[list[Any]]:
     return groups
 
 
+def _count_invalid_tool_call_groups(messages: list[Any]) -> int:
+    invalid = 0
+    index = 0
+    while index < len(messages):
+        message = messages[index]
+        role = _message_role(message)
+        if role == "tool":
+            invalid += 1
+            index += 1
+            continue
+
+        call_ids = _assistant_tool_call_ids(message) if role == "assistant" else []
+        if not call_ids:
+            index += 1
+            continue
+
+        tool_results: list[Any] = []
+        next_index = index + 1
+        while (
+            next_index < len(messages)
+            and _message_role(messages[next_index]) == "tool"
+        ):
+            tool_results.append(messages[next_index])
+            next_index += 1
+
+        result_ids = [_tool_result_id(result) for result in tool_results]
+        is_complete = (
+            all(call_ids)
+            and len(set(call_ids)) == len(call_ids)
+            and Counter(result_ids) == Counter(call_ids)
+        )
+        if not is_complete:
+            invalid += 1
+        index = next_index
+    return invalid
+
+
+def _tool_call_chain_is_complete(messages: list[Any]) -> bool:
+    return _count_invalid_tool_call_groups(
+        [message for message in messages if not _is_summary_message(message)]
+    ) == 0
+
+
 def _get_encoding(encoding_name: str = DEFAULT_ENCODING) -> Any | None:
     try:
         import tiktoken
@@ -309,15 +411,99 @@ class ContextManager:
         self.max_messages = max_messages
         self.max_tokens = max_tokens
         self.encoding_name = encoding_name
+        self.last_compression: ContextCompressionStats | None = None
 
     def _encoding(self) -> Any | None:
         return _get_encoding(self.encoding_name)
 
+    def _token_estimator(self, encoding: Any | None) -> str:
+        return f"tiktoken:{self.encoding_name}" if encoding is not None else "fallback"
+
     def _tokens(self, messages: list[Any], encoding: Any | None) -> int:
         return count_messages_tokens(messages, encoding=encoding)
 
+    def inspect(self, messages: list[Any]) -> ContextOverview:
+        encoding = self._encoding()
+        token_count = self._tokens(messages, encoding)
+        return ContextOverview(
+            message_count=len(messages),
+            token_count=token_count,
+            max_tokens=self.max_tokens,
+            over_budget=token_count > self.max_tokens,
+            has_summary=any(_is_summary_message(message) for message in messages),
+            has_system=any(_message_role(message) == "system" for message in messages),
+            has_latest_user=any(_message_role(message) == "user" for message in messages),
+            token_estimator=self._token_estimator(encoding),
+        )
+
+    def reset_observation(self) -> None:
+        self.last_compression = None
+
+    def _record_compression(
+        self,
+        before_messages: list[Any],
+        after_messages: list[Any],
+        before_token_count: int,
+        after_token_count: int,
+        summary_generated: bool,
+        encoding: Any | None,
+    ) -> None:
+        before_ids = {id(message) for message in before_messages}
+        after_ids = {id(message) for message in after_messages}
+        retained_original_count = sum(
+            1 for message in after_messages if id(message) in before_ids
+        )
+        dropped_message_count = max(0, len(before_messages) - retained_original_count)
+        if dropped_message_count == 0:
+            self.last_compression = None
+            return
+
+        source_messages = [
+            message for message in before_messages if not _is_summary_message(message)
+        ]
+        valid_groups = _message_groups(source_messages)
+        dropped_tool_call_groups = _count_invalid_tool_call_groups(source_messages)
+        for group in valid_groups:
+            has_tool_call = any(
+                _message_role(message) == "assistant"
+                and bool(_assistant_tool_call_ids(message))
+                for message in group
+            )
+            if has_tool_call and not all(id(message) in after_ids for message in group):
+                dropped_tool_call_groups += 1
+
+        self.last_compression = ContextCompressionStats(
+            before_message_count=len(before_messages),
+            after_message_count=len(after_messages),
+            before_token_count=before_token_count,
+            after_token_count=after_token_count,
+            dropped_message_count=dropped_message_count,
+            summary_generated=summary_generated,
+            summary_retained=any(_is_summary_message(message) for message in after_messages),
+            tool_call_chain_complete=_tool_call_chain_is_complete(after_messages),
+            dropped_tool_call_groups=dropped_tool_call_groups,
+            token_estimator=self._token_estimator(encoding),
+        )
+
     def compress(self, messages: list[Any]) -> list[Any]:
         encoding = self._encoding()
+        before_messages = list(messages)
+        before_token_count = self._tokens(before_messages, encoding)
+
+        def finalize(
+            result: list[Any],
+            summary_generated: bool = False,
+        ) -> list[Any]:
+            self._record_compression(
+                before_messages,
+                result,
+                before_token_count,
+                self._tokens(result, encoding),
+                summary_generated,
+                encoding,
+            )
+            return result
+
         system_message = next(
             (message for message in messages if _message_role(message) == "system"),
             None,
@@ -370,15 +556,15 @@ class ContextManager:
         ]
         selected = build(selected_reversed)
         if not omitted_groups:
-            return selected
+            return finalize(selected)
 
         summary = _summarize_history(omitted_groups)
         if summary is None:
-            return selected
+            return finalize(selected)
 
         with_summary = build(selected_reversed, summary=summary)
         if self._tokens(with_summary, encoding) <= self.max_tokens:
-            return with_summary
+            return finalize(with_summary, summary_generated=True)
 
         # If summary does not fit with the recent window, drop older selected
         # groups before dropping the summary. Never drop latest user.
@@ -387,9 +573,9 @@ class ContextManager:
             compact_reversed.pop()
             candidate = build(compact_reversed, summary=summary)
             if self._tokens(candidate, encoding) <= self.max_tokens:
-                return candidate
+                return finalize(candidate, summary_generated=True)
 
         candidate = build(compact_reversed, summary=summary)
         if self._tokens(candidate, encoding) <= self.max_tokens:
-            return candidate
-        return build(compact_reversed)
+            return finalize(candidate, summary_generated=True)
+        return finalize(build(compact_reversed), summary_generated=True)

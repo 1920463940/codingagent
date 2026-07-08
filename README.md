@@ -2,7 +2,7 @@
 
 一个用于课程演示的多轮本地代码助手。项目通过 **LLM + ToolRegistry + Agent Loop + AgentSession** 展示模型如何持续理解对话、查看项目、读取代码、修改文件、运行测试，并根据工具结果继续工作。项目兼容课程 `exercises/_env.py` 配置模式，可在本地或 CNB 环境运行。
 
-当前版本为 **V1.4-B**：在真实 token 预算裁剪基础上，增加模板生成的历史会话摘要 summary message，减少旧上下文被裁剪后的信息丢失。
+当前版本为 **V1.4-C**：在真实 token 预算裁剪和 summary message 的基础上，增加上下文管理可观测性，可通过 CLI 查看当前上下文状态和最近一次裁剪详情。
 
 ## 版本里程碑
 
@@ -18,6 +18,7 @@
 | V1.3-A | 新增 `/trace` 和 `/report`，展示最近一次任务的执行过程与 Markdown 报告 |
 | V1.4-A | ContextManager 从基础消息滑动窗口升级为真实 token 预算裁剪 |
 | V1.4-B | 超出 token budget 时生成安全的历史摘要 summary message，不调用真实 LLM |
+| V1.4-C | 新增 `/context` 和 `/context-detail`，展示上下文 token 预算、summary 和裁剪详情 |
 
 ## 系统架构
 
@@ -126,6 +127,8 @@ CNB_TOKEN
 | `/history` | 显示 user/assistant 的简短历史，不显示工具输出 |
 | `/trace` | 显示最近一次任务的简短运行轨迹 |
 | `/report` | 生成最近一次任务的 Markdown 报告 |
+| `/context` | 显示当前会话上下文概览 |
+| `/context-detail` | 显示最近一次上下文裁剪详情 |
 | `/changes` | 显示当前会话最近一次 Agent 修改的文件，不显示文件内容 |
 | `/rollback` | 确认后回滚当前会话最近一次 Agent 修改 |
 | `/clear` | 清空当前会话，只保留 system prompt |
@@ -138,6 +141,8 @@ CNB_TOKEN
 V1.1-C 引入了基础上下文滑动窗口；V1.4-A 将其升级为真实 token 预算裁剪；V1.4-B 在旧消息被裁剪时增加模板生成的 summary message。CLI 默认最多向模型保留约 8000 token 的上下文。裁剪只发生在新用户消息加入后、Agent Loop 开始前，因此当前任务执行中的工具调用链不会被中途裁剪。system message 和最新 user message 始终保留；无法完整容纳的 tool_calls/tool result 组会被整体丢弃。
 
 summary message 使用确定性模板生成，不调用真实 LLM。它只保留用户历史目标、关键工具、相关文件路径、写入确认、测试结果和最近回答的短摘要；不会保存完整文件内容、完整 patch、超长 pytest 输出或 git diff，并会对 API Key、Token、Password、Authorization 等敏感字段替换为 `<redacted>`。summary 本身也计入 token budget；如果预算太小，会优先丢弃 summary，但不会丢弃 system message 和最新 user message。
+
+V1.4-C 只增加上下文管理可观测性，不改变 token 裁剪策略、summary 生成策略或工具安全边界。`/context` 展示当前 messages 数、估算 token 数、预算、是否超预算、是否存在 summary、system/latest user 状态和 token 估算方式；`/context-detail` 展示最近一次裁剪前后消息数/token 数、被裁掉消息数、summary 是否生成/保留、tool_call 链是否完整和丢弃的 tool_call 组数量。如果当前会话尚未发生裁剪，会返回清晰提示。这两个命令只输出统计信息，不打印完整文件内容、patch、tool result、pytest 输出、git diff、Token 或 `.env` 内容。
 
 ### 修改确认
 
@@ -230,7 +235,7 @@ git checkout -- workspace_bug_demo/calculator.py
 
 - `apply_patch` 当前是基础版单文件行级补丁，可继续升级为更完整的 unified diff 解析能力。
 - Memory 仅在进程内关键词搜索，可升级为持久化或向量检索。
-- ContextManager 已支持真实 token 预算裁剪和模板式 summary message；后续可继续优化摘要质量或增加可配置预算。
+- ContextManager 已支持真实 token 预算裁剪、模板式 summary message 和上下文观测命令；后续可继续优化摘要质量或增加可配置预算。
 - 写入审批目前按单次工具调用确认，可升级为更精细的差异预览或批量审批。
 - 可增加执行隔离、重试与 Reflection 审查。
 - 后续可迁移到 Responses API，或增加 Web UI 和执行轨迹展示。

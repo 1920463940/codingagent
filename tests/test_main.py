@@ -19,6 +19,8 @@ def test_parse_command_supports_slash_commands_and_old_exit_aliases():
     assert main.parse_command("/history") == "/history"
     assert main.parse_command("/trace") == "/trace"
     assert main.parse_command("/report") == "/report"
+    assert main.parse_command("/context") == "/context"
+    assert main.parse_command("/context-detail") == "/context-detail"
     assert main.parse_command("/changes") == "/changes"
     assert main.parse_command("/rollback") == "/rollback"
     assert main.parse_command("/clear") == "/clear"
@@ -113,6 +115,8 @@ def test_rollback_command_requires_confirmation(monkeypatch, tmp_path, capsys):
     assert target.read_text(encoding="utf-8") == "before\n"
 
 
-def test_help_text_includes_trace_and_report_commands():
+def test_help_text_includes_trace_report_and_context_commands():
     assert "/trace" in main.HELP_TEXT
     assert "/report" in main.HELP_TEXT
+    assert "/context" in main.HELP_TEXT
+    assert "/context-detail" in main.HELP_TEXT

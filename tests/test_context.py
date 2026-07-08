@@ -70,9 +70,28 @@ def test_should_compress_uses_token_budget():
 
 def test_returns_copy_when_under_token_budget():
     messages = [{"role": "system"}, {"role": "user", "content": "hello"}]
-    result = ContextManager(max_tokens=1000).compress(messages)
+    manager = ContextManager(max_tokens=1000)
+    result = manager.compress(messages)
+
     assert result == messages
     assert result is not messages
+    assert manager.last_compression is None
+
+
+def test_inspect_reports_context_overview():
+    manager = ContextManager(max_tokens=1000)
+    messages = [{"role": "system", "content": "system"}, {"role": "user", "content": "hello"}]
+
+    overview = manager.inspect(messages)
+
+    assert overview.message_count == 2
+    assert overview.token_count == count_messages_tokens(messages, manager._encoding())
+    assert overview.max_tokens == 1000
+    assert overview.over_budget is False
+    assert overview.has_summary is False
+    assert overview.has_system is True
+    assert overview.has_latest_user is True
+    assert overview.token_estimator in {"tiktoken:cl100k_base", "fallback"}
 
 
 def test_system_and_latest_user_are_always_kept():
@@ -96,11 +115,17 @@ def test_old_messages_are_removed_over_token_budget():
         for index in range(5)
     ]
 
-    result = ContextManager(max_tokens=80).compress(messages)
+    manager = ContextManager(max_tokens=80)
+    result = manager.compress(messages)
 
     assert messages[0] in result
     assert messages[-1] in result
     assert len(result) < len(messages)
+    assert manager.last_compression is not None
+    assert manager.last_compression.before_message_count == len(messages)
+    assert manager.last_compression.after_message_count == len(result)
+    assert manager.last_compression.before_token_count >= manager.last_compression.after_token_count
+    assert manager.last_compression.dropped_message_count > 0
 
 
 def test_recent_messages_are_preferred():
@@ -170,9 +195,13 @@ def test_incomplete_tool_call_chain_is_dropped_entirely():
         {"role": "user", "content": "latest"},
     ]
 
-    result = ContextManager(max_tokens=1000).compress(messages)
+    manager = ContextManager(max_tokens=1000)
+    result = manager.compress(messages)
 
     assert result == [messages[0], messages[-1]]
+    assert manager.last_compression is not None
+    assert manager.last_compression.tool_call_chain_complete is True
+    assert manager.last_compression.dropped_tool_call_groups == 1
 
 
 def test_mismatched_tool_call_id_is_dropped_entirely():
@@ -260,12 +289,17 @@ def test_summary_message_is_generated_when_old_history_is_trimmed():
         {"role": "user", "content": "latest question"},
     ]
 
-    result = ContextManager(max_tokens=120).compress(messages)
+    manager = ContextManager(max_tokens=120)
+    result = manager.compress(messages)
     summaries = summary_messages(result)
 
     assert result[0] == messages[0]
     assert result[-1] == messages[-1]
     assert summaries
+    assert manager.inspect(result).has_summary is True
+    assert manager.last_compression is not None
+    assert manager.last_compression.summary_generated is True
+    assert manager.last_compression.summary_retained is True
     summary = summaries[0]["content"]
     assert "Historical user goals" in summary
     assert "workspace_bug_demo/calculator.py" in summary
@@ -351,8 +385,11 @@ def test_summary_keeps_recent_complete_tool_chain_intact():
         {"role": "user", "content": "latest"},
     ]
 
-    result = ContextManager(max_tokens=90).compress(messages)
+    manager = ContextManager(max_tokens=90)
+    result = manager.compress(messages)
 
     assert summary_messages(result)
     assert recent_assistant in result
     assert recent_result in result
+    assert manager.last_compression is not None
+    assert manager.last_compression.tool_call_chain_complete is True

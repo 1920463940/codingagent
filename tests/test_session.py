@@ -135,6 +135,79 @@ def test_empty_trace_has_clear_message():
     assert session.generate_report() == "当前会话还没有可生成报告的任务轨迹。"
 
 
+def test_session_describe_context_returns_overview():
+    session = AgentSession(
+        Agent(FakeLLM([answer("unused")]), FakeTools(), "system"),
+        context_manager=ContextManager(max_tokens=1000),
+    )
+    session.messages.append({"role": "user", "content": "hello"})
+
+    overview = session.describe_context()
+
+    assert "当前上下文概览" in overview
+    assert "messages 数量: 2" in overview
+    assert "max token budget: 1000" in overview
+    assert "是否超过预算: 否" in overview
+
+
+def test_session_describe_context_detail_after_compression():
+    llm = FakeLLM([answer("回答")])
+    session = AgentSession(
+        Agent(llm, FakeTools(), "system"),
+        context_manager=ContextManager(max_tokens=20),
+    )
+    session.messages.extend(
+        [
+            {"role": "user", "content": "old " + ("x" * 1000)},
+            {"role": "assistant", "content": "old answer " + ("x" * 1000)},
+        ]
+    )
+
+    session.ask("latest")
+    detail = session.describe_context_detail()
+
+    assert "最近一次上下文裁剪详情" in detail
+    assert "裁剪前消息数" in detail
+    assert "裁剪后消息数" in detail
+    assert "被裁掉消息数" in detail
+
+
+def test_session_context_detail_is_clear_without_compression():
+    session = AgentSession(
+        Agent(FakeLLM([answer("unused")]), FakeTools(), "system"),
+        context_manager=ContextManager(max_tokens=1000),
+    )
+
+    assert session.describe_context_detail() == "当前会话尚未发生上下文裁剪。"
+
+
+def test_clear_resets_context_observation():
+    llm = FakeLLM([answer("回答")])
+    session = AgentSession(
+        Agent(llm, FakeTools(), "system"),
+        context_manager=ContextManager(max_tokens=20),
+    )
+    session.messages.extend(
+        [
+            {"role": "user", "content": "old " + ("x" * 1000)},
+            {"role": "assistant", "content": "old answer " + ("x" * 1000)},
+        ]
+    )
+    session.ask("latest")
+
+    session.clear()
+
+    assert session.describe_context_detail() == "当前会话尚未发生上下文裁剪。"
+    assert "messages 数量: 1" in session.describe_context()
+
+
+def test_session_without_context_manager_context_methods_do_not_fail():
+    session = AgentSession(Agent(FakeLLM([answer("unused")]), FakeTools(), "system"))
+
+    assert session.describe_context() == "当前会话未启用 ContextManager。"
+    assert session.describe_context_detail() == "当前会话未启用 ContextManager。"
+
+
 def test_clear_removes_recent_trace():
     session = AgentSession(Agent(FakeLLM([answer("trace answer")]), FakeTools(), "system"))
     session.ask("trace question")

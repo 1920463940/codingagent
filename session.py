@@ -61,9 +61,23 @@ class AgentSession:
             return "当前会话还没有可生成报告的任务轨迹。"
         return self.last_trace.to_markdown()
 
+    def describe_context(self) -> str:
+        if self.context_manager is None:
+            return "当前会话未启用 ContextManager。"
+        return self.context_manager.inspect(self.messages).describe()
+
+    def describe_context_detail(self) -> str:
+        if self.context_manager is None:
+            return "当前会话未启用 ContextManager。"
+        if self.context_manager.last_compression is None:
+            return "当前会话尚未发生上下文裁剪。"
+        return self.context_manager.last_compression.describe()
+
     def clear(self) -> None:
         self.messages[:] = [{"role": "system", "content": self.system_prompt}]
         self.last_trace = None
         if hasattr(self, "change_tracker"):
             self.change_tracker.clear()
+        if self.context_manager is not None:
+            self.context_manager.reset_observation()
 
