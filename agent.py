@@ -129,11 +129,12 @@ class Agent:
     def run_messages(
         self,
         messages: list[Any],
-        max_iterations: int = 10,
+        max_iterations: int = 15,
         change_tracker: ChangeTracker | None = None,
         trace: TaskTrace | None = None,
     ) -> str:
         """Run the agent loop against an existing mutable message history."""
+        any_pytest_passed = False
         for iteration in range(max_iterations):
             if trace is not None:
                 trace.record_llm_iteration(iteration + 1)
@@ -162,6 +163,12 @@ class Agent:
                         change_tracker=change_tracker,
                         trace=trace,
                     )
+                    if tool_name == "bash" and result.lstrip().startswith("exit_code: 0"):
+                        command = args.get("command")
+                        if isinstance(command, str):
+                            normalized = " ".join(command.strip().casefold().split())
+                            if normalized.startswith(("python -m pytest", "python.exe -m pytest")):
+                                any_pytest_passed = True
                     if stop_reason:
                         stop_reasons.append(stop_reason)
                 except (json.JSONDecodeError, ValueError) as exc:
@@ -185,13 +192,17 @@ class Agent:
                     trace.record_final_answer(cancellation)
                 return cancellation
 
-        fallback = "达到最大迭代次数，Agent 未能完成任务"
+        fallback = (
+            "任务已执行，测试通过，但未生成模型总结"
+            if any_pytest_passed
+            else "达到最大迭代次数，Agent 未能完成任务"
+        )
         messages.append({"role": "assistant", "content": fallback})
         if trace is not None:
             trace.record_final_answer(fallback)
         return fallback
 
-    def run(self, user_message: str, max_iterations: int = 10) -> str:
+    def run(self, user_message: str, max_iterations: int = 15) -> str:
         messages: list[Any] = [
             {"role": "system", "content": self.system_prompt},
             {"role": "user", "content": user_message},

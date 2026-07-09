@@ -192,7 +192,7 @@ def main() -> None:
         context_manager=context_manager,
         long_term_memory=long_term_memory,
     )
-    print("Mini Coding Agent V1.9 已启动。输入 /help 查看命令。")
+    print("Mini Coding Agent V1.10 已启动。输入 /help 查看命令。")
     while True:
         try:
             user_input = input("\n任务> ")
