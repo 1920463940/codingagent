@@ -40,6 +40,33 @@ V1.9 在 JSON 长期记忆上增加离线 `HashEmbeddingProvider` 和 `VectorMem
 - 虽然查询里没有直接写 `add`，也能通过“加法函数问题”和“add 函数错误”的离线语义规则找到相关记忆。
 - `/search-memory` 仍然是关键词搜索，`/semantic-memory` 才是语义搜索。
 
+## V1.10 可选展示：本地 Web UI Lite
+
+Web UI 不是主演示流程的必要步骤，可以在 CLI 演示完成后作为补充展示。它复用同一个 `AgentSession`/Agent Loop 设计，不替代 CLI，也不绕过写入确认。
+
+启动后端：
+
+```bash
+python -m uvicorn web.backend.app:app --reload --host 127.0.0.1 --port 8000
+```
+
+启动前端：
+
+```bash
+cd web/frontend
+npm install
+npm run dev
+```
+
+浏览器打开 `http://127.0.0.1:5173`。可展示：
+
+- 左栏任务状态：`idle`、`running`、`waiting_approval`、`completed`、`failed`。
+- 中栏任务输入和 Agent 最终输出。
+- 右栏 Trace、Changes、Context、Memory tabs。
+- 当 Agent 准备执行 `write_file`、`edit_file` 或 `apply_patch` 时，前端显示确认弹窗；允许后才继续执行，拒绝后工具不执行。
+- Memory 面板支持列表、添加、关键词搜索、语义搜索和删除；它不会自动注入 Agent prompt。
+- 当前版本只用轮询，不演示 WebSocket/SSE；实时流式 Trace 留到 V1.11。
+
 ## 项目一句话介绍
 
 Mini Coding Agent 是一个课程演示用的本地代码助手，用 `LLM + ToolRegistry + Agent Loop + AgentSession` 串起读代码、改代码、运行测试、记录轨迹、上下文裁剪、离线评测和 CI 自动测试。
@@ -52,6 +79,7 @@ Mini Coding Agent 是一个课程演示用的本地代码助手，用 `LLM + Too
 - 修改记录与回滚：`/changes` 查看最近修改，`/rollback` 手动回滚。
 - 运行轨迹：`/trace` 查看最近一次任务过程，`/report` 生成 Markdown 报告。
 - 上下文管理：token budget 裁剪、summary message、`/context` 和 `/context-detail`。
+- Web UI Lite：FastAPI + React 三栏本地控制台，保留写入确认和单任务串行执行。
 - 稳定性保障：`scripts/run_evals.py` 离线评测集与 CNB CI 自动测试。
 
 ## 演示前准备
@@ -247,6 +275,8 @@ python -m pytest tests -v
 python scripts/run_evals.py
 python -m py_compile llm.py tools.py agent.py context.py memory.py main.py session.py changes.py trace.py coding_tools/git_tools.py coding_tools/patch_tools.py
 python -m py_compile scripts/run_evals.py
+python -m py_compile web/backend/app.py web/backend/schemas.py web/backend/web_session.py
+cd web/frontend && npm install && npm run build
 ```
 
 预期讲解：

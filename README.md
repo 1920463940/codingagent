@@ -2,7 +2,7 @@
 
 一个用于课程演示的多轮本地代码助手。项目通过 **LLM + ToolRegistry + Agent Loop + AgentSession** 展示模型如何持续理解对话、查看项目、读取代码、修改文件、运行测试，并根据工具结果继续工作。项目兼容课程 `exercises/_env.py` 配置模式，可在本地或 CNB 环境运行。
 
-当前版本为 **V1.9**：新增 VectorMemory 与离线语义搜索，使用 HashEmbeddingProvider 在 JSON 长期记忆中保存稳定伪向量。
+当前版本为 **V1.10**：新增本地 Web UI Lite，FastAPI 后端复用现有 `AgentSession`，React + Vite + TypeScript 前端提供三栏 Agent Console。CLI 仍然保留；Web 端继续通过 approval callback 执行写入确认，不绕过 `write_file`、`edit_file`、`apply_patch` 的安全边界。
 
 ## 版本里程碑
 
@@ -24,6 +24,7 @@
 | V1.7 | 新增课堂演示脚本、答辩流程、`demo_workspace` 和 `demo_check` |
 | V1.8 | 新增 JSON 持久化长期记忆 LongTermMemory |
 | V1.9 | 新增 VectorMemory 与离线语义搜索 `/semantic-memory` |
+| V1.10 | 新增本地 Web UI Lite：FastAPI API、三栏 React Console、轮询状态、写入确认弹窗和 Memory 面板 |
 
 ## 核心模块
 
@@ -37,6 +38,8 @@
 - `memory.py`：提供短期关键字搜索 `Memory`、JSON 持久化 `LongTermMemory` 和离线向量记忆 `VectorMemory`。
 - `coding_tools/`：安全的目录、读取、写入、补丁、Git 只读和测试命令工具。
 - `main.py`：组装依赖并提供交互式命令行入口。
+- `web/backend/`：FastAPI 本地 API，复用 `AgentSession`、`ContextManager`、`VectorMemory` 和现有工具注册逻辑。
+- `web/frontend/`：Vite + React + TypeScript 三栏 Agent Console。
 
 ## 安装
 
@@ -70,6 +73,30 @@ LLM_TIMEOUT=60
 ```bash
 python main.py
 ```
+
+### 本地 Web UI Lite
+
+V1.10 新增可选 Web 控制台。它不会删除或替代 CLI；CLI 仍通过 `python main.py` 使用。Web 后端同样复用现有 `AgentSession` 和 Agent Loop，不重新实现一套执行器。
+
+启动后端：
+
+```powershell
+python -m uvicorn web.backend.app:app --reload --host 127.0.0.1 --port 8000
+```
+
+启动前端：
+
+```powershell
+cd web/frontend
+npm install
+npm run dev
+```
+
+浏览器打开 `http://127.0.0.1:5173`。Vite dev server 会把 `/api` 代理到 `http://127.0.0.1:8000`。后端 CORS 仅允许 `http://localhost:5173` 和 `http://127.0.0.1:5173`。
+
+Web UI 当前是本地单用户、单任务串行控制台：`GET /api/task` 轮询状态，不使用 WebSocket/SSE；当任务处于 `running` 或 `waiting_approval` 时，新的 `POST /api/task` 会返回 busy。Web memory 面板只做手动增删查，不会自动注入 Agent prompt。
+
+Web 写入确认不会绕过现有安全边界：Agent 请求 `write_file`、`edit_file` 或 `apply_patch` 时，后端 approval callback 会把状态切到 `waiting_approval` 并阻塞等待 `/api/approval`。前端只能允许或拒绝 callback；它不会直接调用写入工具。允许后 Agent 才继续执行工具，拒绝后工具不执行。
 
 示例任务：
 
@@ -162,6 +189,8 @@ python -m pytest tests -v
 python scripts/run_evals.py
 python -m py_compile llm.py tools.py agent.py context.py memory.py main.py session.py changes.py trace.py coding_tools/git_tools.py coding_tools/patch_tools.py
 python -m py_compile scripts/run_evals.py
+python -m py_compile web/backend/app.py web/backend/schemas.py web/backend/web_session.py
+cd web/frontend && npm install && npm run build
 ```
 
 CI 不依赖真实 API Key，不调用真实 LLM。
@@ -195,6 +224,7 @@ python scripts/run_evals.py
 - `git_diff(path)` 复用工作区路径校验，输出最多 12000 字符。
 - `apply_patch` 仅支持单文件 UTF-8 文本补丁，最大 20000 字符；不支持多文件 patch、rename、delete 或 binary patch。
 - 手动回滚使用会话内文件快照和相同的路径安全校验，不调用任何 Git 写入命令。
+- Web UI 不直接执行写入工具，只通过 Agent approval callback 继续或拒绝写入；不会自动 commit、tag 或 push。
 
 这些限制适合课程演示，不等同于操作系统级沙箱。不要将该程序直接用于不可信代码或生产环境。
 
@@ -204,4 +234,5 @@ python scripts/run_evals.py
 - 后续可探索真实 embedding API、专业向量库或更细粒度的记忆注入策略。
 - `apply_patch` 当前是基础版单文件行级补丁，可继续升级为更完整的 unified diff 解析能力。
 - 写入审批目前按单次工具调用确认，可升级为更精细的差异预览或批量审批。
-- 后续可迁移到 Responses API，或增加 Web UI 和执行轨迹展示。
+- V1.10 Web UI 使用轮询刷新 Trace/状态；实时流式 Trace、WebSocket 或 SSE 放到 V1.11 之后考虑。
+- 后续可迁移到 Responses API，或增强 Web UI 的实时轨迹展示。
