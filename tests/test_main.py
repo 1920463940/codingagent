@@ -9,7 +9,7 @@ def test_main_reports_course_environment_errors(monkeypatch, capsys):
 
     monkeypatch.setattr(main, "build_agent", fail_to_build)
 
-    main.main()
+    main.main(argv=["--cli"])
 
     assert "配置错误: 请设置 BASE_URL" in capsys.readouterr().out
 
