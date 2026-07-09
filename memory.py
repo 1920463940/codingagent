@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import math
 import re
 import uuid
 from datetime import datetime, timezone
@@ -29,6 +31,67 @@ class Memory:
             return self.items[-limit:]
         normalized = query.casefold()
         return [item for item in self.items if normalized in item.casefold()][:limit]
+
+
+def cosine_similarity(a: list[float], b: list[float]) -> float:
+    """Return cosine similarity for two vectors."""
+    if not a or not b:
+        return 0.0
+    if len(a) != len(b):
+        raise ValueError("向量长度不一致，无法计算 cosine similarity")
+    dot = sum(x * y for x, y in zip(a, b))
+    norm_a = math.sqrt(sum(x * x for x in a))
+    norm_b = math.sqrt(sum(y * y for y in b))
+    if norm_a == 0 or norm_b == 0:
+        return 0.0
+    return dot / (norm_a * norm_b)
+
+
+class EmbeddingProvider:
+    """Offline embedding provider interface."""
+
+    model_id = "base"
+
+    def embed(self, text: str) -> list[float]:
+        raise NotImplementedError
+
+
+class HashEmbeddingProvider(EmbeddingProvider):
+    """Stable offline hash embedding for tests and classroom demos."""
+
+    def __init__(self, model_id: str = "hash-v1", dimension: int = 64) -> None:
+        if dimension <= 0:
+            raise ValueError("dimension 必须大于 0")
+        self.model_id = model_id
+        self.dimension = dimension
+
+    def embed(self, text: str) -> list[float]:
+        vector = [0.0] * self.dimension
+        for token in self._tokens(text):
+            digest = hashlib.sha256(token.encode("utf-8")).digest()
+            index = int.from_bytes(digest[:4], "big") % self.dimension
+            sign = 1.0 if digest[4] % 2 == 0 else -1.0
+            vector[index] += sign
+        return vector
+
+    def _tokens(self, text: str) -> list[str]:
+        normalized = str(text).casefold()
+        tokens: list[str] = []
+        semantic_patterns = {
+            "addition": ("add", "addition", "plus", "sum", "加法", "相加", "求和"),
+            "subtraction": ("subtract", "minus", "减法", "相减"),
+            "function": ("function", "func", "函数", "方法"),
+            "bug": ("bug", "error", "wrong", "issue", "问题", "错误", "故障"),
+            "fix": ("fix", "repair", "resolve", "修复", "修改", "解决"),
+            "test": ("test", "pytest", "测试"),
+            "calculator": ("calculator", "calc", "计算器"),
+        }
+        for canonical, aliases in semantic_patterns.items():
+            if any(alias in normalized for alias in aliases):
+                tokens.append(canonical)
+        tokens.extend(re.findall(r"[a-z0-9_]+", normalized))
+        tokens.extend(re.findall(r"[\u4e00-\u9fff]{2,}", normalized))
+        return tokens
 
 
 SENSITIVE_KEYS = (
@@ -179,3 +242,59 @@ class LongTermMemory:
             encoding="utf-8",
         )
         temp_path.replace(self.path)
+
+
+class VectorMemory(LongTermMemory):
+    """JSON-backed long-term memory with offline semantic search."""
+
+    def __init__(
+        self,
+        path: str | Path = ".memory/memories.json",
+        max_text_chars: int = 1200,
+        embedding_provider: EmbeddingProvider | None = None,
+    ) -> None:
+        self.embedding_provider = embedding_provider or HashEmbeddingProvider()
+        super().__init__(path=path, max_text_chars=max_text_chars)
+
+    def add_memory(self, text: str, tags: list[str] | None = None) -> dict[str, Any]:
+        clean_text = self._sanitize_text(text)
+        records = self._load()
+        now = _utc_now()
+        record = {
+            "id": f"mem_{uuid.uuid4().hex[:8]}",
+            "text": clean_text,
+            "tags": list(tags or []),
+            "embedding": self.embedding_provider.embed(clean_text),
+            "embedding_model": self.embedding_provider.model_id,
+            "created_at": now,
+            "updated_at": now,
+        }
+        records.append(record)
+        self._save(records)
+        return dict(record)
+
+    def semantic_search(self, query: str, top_k: int = 5) -> list[dict[str, Any]]:
+        if top_k <= 0 or not query:
+            return []
+        query_embedding = self.embedding_provider.embed(query)
+        scored: list[dict[str, Any]] = []
+        for record in self._load():
+            embedding = record.get("embedding")
+            if not self._is_valid_embedding(embedding):
+                embedding = self.embedding_provider.embed(str(record.get("text", "")))
+            try:
+                similarity = cosine_similarity(query_embedding, list(embedding))
+            except ValueError:
+                similarity = 0.0
+            result = dict(record)
+            result["similarity"] = similarity
+            scored.append(result)
+        scored.sort(key=lambda item: item.get("similarity", 0.0), reverse=True)
+        return scored[:top_k]
+
+    def _is_valid_embedding(self, value: Any) -> bool:
+        return (
+            isinstance(value, list)
+            and len(value) == self.embedding_provider.dimension
+            and all(isinstance(item, int | float) for item in value)
+        )

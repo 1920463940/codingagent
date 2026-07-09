@@ -107,6 +107,24 @@ class AgentSession:
             return f"长期记忆搜索失败: {exc}"
         return self._format_memory_records(records, empty_message="未找到匹配的长期记忆。")
 
+    def semantic_search_memories(self, query: str) -> str:
+        if self.long_term_memory is None:
+            return "当前会话未启用长期记忆。"
+        if not query:
+            return "请在 /semantic-memory 后输入问题。"
+        semantic_search = getattr(self.long_term_memory, "semantic_search", None)
+        if semantic_search is None:
+            return "当前长期记忆不支持语义搜索。"
+        try:
+            records = semantic_search(query, top_k=5)
+        except MemoryStoreError as exc:
+            return f"长期记忆语义搜索失败: {exc}"
+        return self._format_memory_records(
+            records,
+            empty_message="未找到匹配的语义记忆。",
+            include_similarity=True,
+        )
+
     def forget_memory(self, memory_id: str) -> str:
         if self.long_term_memory is None:
             return "当前会话未启用长期记忆。"
@@ -133,6 +151,7 @@ class AgentSession:
         self,
         records: list[dict[str, Any]],
         empty_message: str,
+        include_similarity: bool = False,
     ) -> str:
         if not records:
             return empty_message
@@ -140,9 +159,12 @@ class AgentSession:
         for index, record in enumerate(records, start=1):
             tags = record.get("tags") or []
             tag_text = f" tags={tags}" if tags else ""
+            similarity_text = ""
+            if include_similarity:
+                similarity_text = f" similarity={float(record.get('similarity', 0.0)):.3f}"
             lines.append(
                 f"{index}. {record.get('id', '<unknown>')}: "
-                f"{record.get('text', '')}{tag_text}"
+                f"{record.get('text', '')}{tag_text}{similarity_text}"
             )
         return "\n".join(lines)
 
@@ -153,4 +175,3 @@ class AgentSession:
             self.change_tracker.clear()
         if self.context_manager is not None:
             self.context_manager.reset_observation()
-

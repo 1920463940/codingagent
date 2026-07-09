@@ -2,7 +2,7 @@
 
 一个用于课程演示的多轮本地代码助手。项目通过 **LLM + ToolRegistry + Agent Loop + AgentSession** 展示模型如何持续理解对话、查看项目、读取代码、修改文件、运行测试，并根据工具结果继续工作。项目兼容课程 `exercises/_env.py` 配置模式，可在本地或 CNB 环境运行。
 
-当前版本为 **V1.8**：新增 JSON 持久化长期记忆 LongTermMemory，支持手动保存、列出、搜索、删除和清空重要记忆。
+当前版本为 **V1.9**：新增 VectorMemory 与离线语义搜索，使用 HashEmbeddingProvider 在 JSON 长期记忆中保存稳定伪向量。
 
 ## 版本里程碑
 
@@ -23,6 +23,7 @@
 | V1.6 | 新增 CNB CI 自动测试，push 后运行 pytest、离线 eval 和 py_compile |
 | V1.7 | 新增课堂演示脚本、答辩流程、`demo_workspace` 和 `demo_check` |
 | V1.8 | 新增 JSON 持久化长期记忆 LongTermMemory |
+| V1.9 | 新增 VectorMemory 与离线语义搜索 `/semantic-memory` |
 
 ## 核心模块
 
@@ -33,7 +34,7 @@
 - `session.py`：保存当前进程内的多轮消息、trace、changes、context observation，并接入长期记忆手动管理。
 - `context.py`：基于 token budget 裁剪多轮消息，生成安全 summary message，并保护 tool_calls/tool result 链。
 - `changes.py`：记录当前会话最近一次 Agent 修改集，并使用工作区路径校验执行手动回滚。
-- `memory.py`：提供短期关键字搜索 `Memory` 和 JSON 持久化 `LongTermMemory`。
+- `memory.py`：提供短期关键字搜索 `Memory`、JSON 持久化 `LongTermMemory` 和离线向量记忆 `VectorMemory`。
 - `coding_tools/`：安全的目录、读取、写入、补丁、Git 只读和测试命令工具。
 - `main.py`：组装依赖并提供交互式命令行入口。
 
@@ -90,7 +91,8 @@ python main.py
 | `/rollback` | 确认后回滚当前会话最近一次 Agent 修改 |
 | `/memory` | 列出长期记忆 |
 | `/remember <内容>` | 手动保存一条长期记忆 |
-| `/search-memory <关键词>` | 搜索长期记忆 |
+| `/search-memory <关键词>` | 关键词搜索长期记忆 |
+| `/semantic-memory <问题>` | 语义搜索长期记忆，返回相似度分数 |
 | `/forget <id>` | 删除指定长期记忆 |
 | `/forget-all` | 确认后清空全部长期记忆 |
 | `/clear` | 清空当前会话，只保留 system prompt；不会清空长期记忆 |
@@ -99,7 +101,7 @@ python main.py
 
 ## 长期记忆
 
-V1.8 新增 `LongTermMemory`，默认把手动保存的记忆写入 `.memory/memories.json`。`.memory/` 已加入 `.gitignore`，避免把个人长期记忆提交到仓库。
+V1.8 新增 `LongTermMemory`，默认把手动保存的记忆写入 `.memory/memories.json`。V1.9 在此基础上新增 `VectorMemory`，为新记忆保存离线生成的 `embedding` 和 `embedding_model`。`.memory/` 已加入 `.gitignore`，避免把个人长期记忆提交到仓库。
 
 长期记忆只在用户明确使用 `/remember` 时写入；不会自动保存 trace、report、messages、文件内容、patch、pytest 输出或 git diff，也不会自动注入 Agent prompt。它只用于手动管理和查询：
 
@@ -107,13 +109,14 @@ V1.8 新增 `LongTermMemory`，默认把手动保存的记忆写入 `.memory/mem
 /remember demo_workspace 的演示 bug 是 add 函数用了减法
 /memory
 /search-memory demo_workspace
+/semantic-memory 加法函数问题
 /forget mem_xxxxxxxx
 /forget-all
 ```
 
 为降低误存敏感信息的风险，`LongTermMemory` 会对 `api_key`、`apikey`、`token`、`access_token`、`secret`、`password`、`authorization`、`OPENAI_API_KEY`、`CNB_TOKEN` 等字段脱敏为 `<redacted>`，并把超长记忆截断为最多 1200 字符。JSON 文件损坏时会返回清晰错误，不会静默覆盖用户数据。
 
-V1.9 才会考虑向量库 / VectorMemory；V1.8 不做 embedding API、不引入数据库。
+`/search-memory` 是关键词搜索；`/semantic-memory` 是语义搜索，会返回 memory id、文本和 similarity score。V1.9 使用离线 `HashEmbeddingProvider`，同一文本生成稳定向量，并内置少量中英同义归一规则，便于课堂演示“add 函数”和“加法函数问题”的匹配。本版本不接真实 embedding API、不需要 API Key、不引入 FAISS、Chroma、Milvus、Qdrant、Pinecone 等专业向量库，也不引入数据库。
 
 ## 修改确认与回滚
 
@@ -197,8 +200,8 @@ python scripts/run_evals.py
 
 ## 当前不足与改进方向
 
-- V1.8 长期记忆是 JSON 手动管理，不会自动参与 Agent prompt。
-- V1.9 可探索 VectorMemory、向量检索或更细粒度的记忆注入策略。
+- V1.9 向量记忆是离线 HashEmbedding 基础版，不会自动参与 Agent prompt。
+- 后续可探索真实 embedding API、专业向量库或更细粒度的记忆注入策略。
 - `apply_patch` 当前是基础版单文件行级补丁，可继续升级为更完整的 unified diff 解析能力。
 - 写入审批目前按单次工具调用确认，可升级为更精细的差异预览或批量审批。
 - 后续可迁移到 Responses API，或增加 Web UI 和执行轨迹展示。

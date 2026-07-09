@@ -23,6 +23,23 @@
 - 敏感字段会被替换为 `<redacted>`，超长内容会被截断。
 - V1.9 才考虑向量库 / VectorMemory。
 
+## V1.9 可选展示：VectorMemory 与语义搜索
+
+V1.9 在 JSON 长期记忆上增加离线 `HashEmbeddingProvider` 和 `VectorMemory`。它不会调用真实 embedding API，不需要 API Key，也不会把长期记忆自动注入 Agent prompt。
+
+可选输入：
+
+```text
+/remember 修复 demo_workspace/calculator.py 的 add 函数错误
+/semantic-memory 加法函数问题
+```
+
+预期结果：
+
+- `/semantic-memory` 返回相关记忆的 memory id、文本和 similarity score。
+- 虽然查询里没有直接写 `add`，也能通过“加法函数问题”和“add 函数错误”的离线语义规则找到相关记忆。
+- `/search-memory` 仍然是关键词搜索，`/semantic-memory` 才是语义搜索。
+
 ## 项目一句话介绍
 
 Mini Coding Agent 是一个课程演示用的本地代码助手，用 `LLM + ToolRegistry + Agent Loop + AgentSession` 串起读代码、改代码、运行测试、记录轨迹、上下文裁剪、离线评测和 CI 自动测试。

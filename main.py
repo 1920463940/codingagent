@@ -19,7 +19,7 @@ from coding_tools import (
 )
 from context import ContextManager
 from llm import LLMClient
-from memory import LongTermMemory
+from memory import VectorMemory
 from prompts import SYSTEM_PROMPT
 from session import AgentSession
 from tools import ToolRegistry
@@ -35,7 +35,8 @@ HELP_TEXT = """可用命令：
 /rollback 确认后回滚最近一次 Agent 修改
 /memory   列出长期记忆
 /remember <内容> 手动保存一条长期记忆
-/search-memory <关键词> 搜索长期记忆
+/search-memory <关键词> 关键词搜索长期记忆
+/semantic-memory <问题> 语义搜索长期记忆
 /forget <id> 删除指定长期记忆
 /forget-all 确认后清空全部长期记忆
 /clear    清空当前会话上下文
@@ -185,13 +186,13 @@ def main() -> None:
         print(f"配置错误: {exc}")
         return
     context_manager = ContextManager(max_tokens=8000)
-    long_term_memory = LongTermMemory()
+    long_term_memory = VectorMemory()
     session = AgentSession(
         agent,
         context_manager=context_manager,
         long_term_memory=long_term_memory,
     )
-    print("Mini Coding Agent V1.8 已启动。输入 /help 查看命令。")
+    print("Mini Coding Agent V1.9 已启动。输入 /help 查看命令。")
     while True:
         try:
             user_input = input("\n任务> ")
@@ -226,6 +227,8 @@ def main() -> None:
                 print(session.remember(argument))
             elif command_name == "/search-memory":
                 print(session.search_memories(argument.strip()))
+            elif command_name == "/semantic-memory":
+                print(session.semantic_search_memories(argument.strip()))
             elif command_name == "/forget":
                 print(session.forget_memory(argument.strip()))
             elif command_name == "/forget-all":

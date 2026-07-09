@@ -24,6 +24,7 @@ def test_parse_command_supports_slash_commands_and_old_exit_aliases():
     assert main.parse_command("/changes") == "/changes"
     assert main.parse_command("/rollback") == "/rollback"
     assert main.parse_command("/memory") == "/memory"
+    assert main.parse_command("/semantic-memory") == "/semantic-memory"
     assert main.parse_command("/forget-all") == "/forget-all"
     assert main.parse_command("/clear") == "/clear"
     assert main.parse_command("/new") == "/new"
@@ -42,6 +43,10 @@ def test_parse_command_preserves_memory_arguments_case_and_spaces():
     assert (
         main.parse_command("/SEARCH-MEMORY  Demo Keyword")
         == "/search-memory  Demo Keyword"
+    )
+    assert (
+        main.parse_command("/SEMANTIC-MEMORY  加法函数问题")
+        == "/semantic-memory  加法函数问题"
     )
     assert main.split_command("/remember  Keep MyToken Case") == (
         "/remember",
@@ -150,5 +155,6 @@ def test_help_text_includes_trace_report_context_and_memory_commands():
     assert "/memory" in main.HELP_TEXT
     assert "/remember" in main.HELP_TEXT
     assert "/search-memory" in main.HELP_TEXT
+    assert "/semantic-memory" in main.HELP_TEXT
     assert "/forget" in main.HELP_TEXT
     assert "/forget-all" in main.HELP_TEXT

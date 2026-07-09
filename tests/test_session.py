@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 from agent import Agent
 from context import ContextManager
-from memory import LongTermMemory
+from memory import LongTermMemory, VectorMemory
 from session import AgentSession
 
 
@@ -291,3 +291,36 @@ def test_session_forget_memory_and_forget_all(tmp_path):
     assert session.forget_memory("missing") == "未找到长期记忆: missing"
     assert session.forget_all_memories() == "已清空 1 条长期记忆。"
     assert session.describe_memories() == "暂无长期记忆。"
+
+
+def test_session_semantic_search_memories_is_manual_and_off_prompt(tmp_path):
+    llm = FakeLLM([answer("answer")])
+    vector_memory = VectorMemory(path=tmp_path / "memories.json")
+    session = AgentSession(
+        Agent(llm, FakeTools(), "system"),
+        long_term_memory=vector_memory,
+    )
+    vector_memory.add_memory("修复 demo_workspace/calculator.py 的 add 函数错误")
+
+    result = session.semantic_search_memories("加法函数问题")
+
+    assert "add 函数错误" in result
+    assert "similarity=" in result
+    assert session.messages == [{"role": "system", "content": "system"}]
+
+    session.ask("question")
+
+    assert all("add 函数错误" not in str(message) for message in llm.calls[0]["messages"])
+
+
+def test_session_clear_does_not_clear_vector_memory(tmp_path):
+    vector_memory = VectorMemory(path=tmp_path / "memories.json")
+    session = AgentSession(
+        Agent(FakeLLM([answer("unused")]), FakeTools(), "system"),
+        long_term_memory=vector_memory,
+    )
+    vector_memory.add_memory("修复 add 函数错误")
+
+    session.clear()
+
+    assert "add 函数错误" in session.semantic_search_memories("加法函数问题")
