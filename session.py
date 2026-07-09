@@ -7,6 +7,7 @@ from typing import Any
 from agent import Agent
 from changes import ChangeTracker
 from context import ContextManager
+from memory import LongTermMemory, MemoryStoreError
 from trace import TaskTrace
 
 
@@ -17,9 +18,11 @@ class AgentSession:
         self,
         agent: Agent,
         context_manager: ContextManager | None = None,
+        long_term_memory: LongTermMemory | None = None,
     ) -> None:
         self.agent = agent
         self.context_manager = context_manager
+        self.long_term_memory = long_term_memory
         self.change_tracker = ChangeTracker()
         self.last_trace: TaskTrace | None = None
         self.system_prompt = agent.system_prompt
@@ -72,6 +75,76 @@ class AgentSession:
         if self.context_manager.last_compression is None:
             return "当前会话尚未发生上下文裁剪。"
         return self.context_manager.last_compression.describe()
+
+    def remember(self, text: str) -> str:
+        if self.long_term_memory is None:
+            return "当前会话未启用长期记忆。"
+        if not text:
+            return "请在 /remember 后输入要保存的内容。"
+        try:
+            record = self.long_term_memory.add_memory(text, tags=[])
+        except MemoryStoreError as exc:
+            return f"长期记忆写入失败: {exc}"
+        return f"已保存长期记忆: {record['id']}"
+
+    def describe_memories(self) -> str:
+        if self.long_term_memory is None:
+            return "当前会话未启用长期记忆。"
+        try:
+            records = self.long_term_memory.list_memories()
+        except MemoryStoreError as exc:
+            return f"长期记忆读取失败: {exc}"
+        return self._format_memory_records(records, empty_message="暂无长期记忆。")
+
+    def search_memories(self, keyword: str) -> str:
+        if self.long_term_memory is None:
+            return "当前会话未启用长期记忆。"
+        if not keyword:
+            return "请在 /search-memory 后输入关键词。"
+        try:
+            records = self.long_term_memory.search_memory(keyword)
+        except MemoryStoreError as exc:
+            return f"长期记忆搜索失败: {exc}"
+        return self._format_memory_records(records, empty_message="未找到匹配的长期记忆。")
+
+    def forget_memory(self, memory_id: str) -> str:
+        if self.long_term_memory is None:
+            return "当前会话未启用长期记忆。"
+        if not memory_id:
+            return "请在 /forget 后输入记忆 id。"
+        try:
+            deleted = self.long_term_memory.delete_memory(memory_id)
+        except MemoryStoreError as exc:
+            return f"长期记忆删除失败: {exc}"
+        if not deleted:
+            return f"未找到长期记忆: {memory_id}"
+        return f"已删除长期记忆: {memory_id}"
+
+    def forget_all_memories(self) -> str:
+        if self.long_term_memory is None:
+            return "当前会话未启用长期记忆。"
+        try:
+            count = self.long_term_memory.clear_memories()
+        except MemoryStoreError as exc:
+            return f"长期记忆清空失败: {exc}"
+        return f"已清空 {count} 条长期记忆。"
+
+    def _format_memory_records(
+        self,
+        records: list[dict[str, Any]],
+        empty_message: str,
+    ) -> str:
+        if not records:
+            return empty_message
+        lines = ["长期记忆："]
+        for index, record in enumerate(records, start=1):
+            tags = record.get("tags") or []
+            tag_text = f" tags={tags}" if tags else ""
+            lines.append(
+                f"{index}. {record.get('id', '<unknown>')}: "
+                f"{record.get('text', '')}{tag_text}"
+            )
+        return "\n".join(lines)
 
     def clear(self) -> None:
         self.messages[:] = [{"role": "system", "content": self.system_prompt}]

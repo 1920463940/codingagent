@@ -23,6 +23,8 @@ def test_parse_command_supports_slash_commands_and_old_exit_aliases():
     assert main.parse_command("/context-detail") == "/context-detail"
     assert main.parse_command("/changes") == "/changes"
     assert main.parse_command("/rollback") == "/rollback"
+    assert main.parse_command("/memory") == "/memory"
+    assert main.parse_command("/forget-all") == "/forget-all"
     assert main.parse_command("/clear") == "/clear"
     assert main.parse_command("/new") == "/new"
     assert main.parse_command("/exit") == "/exit"
@@ -30,6 +32,21 @@ def test_parse_command_supports_slash_commands_and_old_exit_aliases():
     assert main.parse_command("exit") == "/exit"
     assert main.parse_command("quit") == "/quit"
     assert main.parse_command("普通代码任务") is None
+
+
+def test_parse_command_preserves_memory_arguments_case_and_spaces():
+    assert (
+        main.parse_command(" /REMEMBER  Keep MyToken Case  ")
+        == "/remember  Keep MyToken Case"
+    )
+    assert (
+        main.parse_command("/SEARCH-MEMORY  Demo Keyword")
+        == "/search-memory  Demo Keyword"
+    )
+    assert main.split_command("/remember  Keep MyToken Case") == (
+        "/remember",
+        " Keep MyToken Case",
+    )
 
 
 def test_history_only_shows_short_user_and_assistant_summaries():
@@ -115,8 +132,23 @@ def test_rollback_command_requires_confirmation(monkeypatch, tmp_path, capsys):
     assert target.read_text(encoding="utf-8") == "before\n"
 
 
-def test_help_text_includes_trace_report_and_context_commands():
+def test_forget_all_command_requires_confirmation():
+    session = SimpleNamespace(
+        describe_memories=lambda: "长期记忆：\n1. mem_1: note",
+        forget_all_memories=lambda: "cleared",
+    )
+
+    assert main.forget_all_with_confirmation(session, confirm=lambda: False) == "已取消清空长期记忆。"
+    assert main.forget_all_with_confirmation(session, confirm=lambda: True) == "cleared"
+
+
+def test_help_text_includes_trace_report_context_and_memory_commands():
     assert "/trace" in main.HELP_TEXT
     assert "/report" in main.HELP_TEXT
     assert "/context" in main.HELP_TEXT
     assert "/context-detail" in main.HELP_TEXT
+    assert "/memory" in main.HELP_TEXT
+    assert "/remember" in main.HELP_TEXT
+    assert "/search-memory" in main.HELP_TEXT
+    assert "/forget" in main.HELP_TEXT
+    assert "/forget-all" in main.HELP_TEXT

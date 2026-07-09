@@ -1,5 +1,28 @@
 # Mini Coding Agent 演示脚本与答辩流程
 
+## V1.8 可选展示：长期记忆
+
+长期记忆不是主演示流程的必要步骤，可以在时间允许时作为补充展示。V1.8 使用 JSON 文件 `.memory/memories.json` 持久化用户手动保存的记忆，默认不会把记忆自动注入 Agent prompt，也不会自动保存 trace、report、messages、完整文件内容、patch、pytest 输出或 git diff。
+
+可选输入：
+
+```text
+/remember demo_workspace 的演示 bug 是 add 函数用了减法
+/memory
+/search-memory demo_workspace
+/forget mem_xxxxxxxx
+/forget-all
+```
+
+预期讲解：
+
+- `/remember` 只有在用户明确输入时才写入长期记忆。
+- `/memory` 和 `/search-memory` 只用于手动查看和检索。
+- `/forget-all` 会要求 yes/no 确认，输入 no 不会清空。
+- `.memory/` 已加入 `.gitignore`，不会提交到仓库。
+- 敏感字段会被替换为 `<redacted>`，超长内容会被截断。
+- V1.9 才考虑向量库 / VectorMemory。
+
 ## 项目一句话介绍
 
 Mini Coding Agent 是一个课程演示用的本地代码助手，用 `LLM + ToolRegistry + Agent Loop + AgentSession` 串起读代码、改代码、运行测试、记录轨迹、上下文裁剪、离线评测和 CI 自动测试。
@@ -261,4 +284,3 @@ Agent 的执行过程如果不可见，用户很难信任结果。V1.3-A 的 `/t
 - 可解释：支持 `/trace`、`/report`、`/context`、`/context-detail`。
 - 可回归：离线 eval 和 CI 不依赖 API Key，适合课程验收。
 - 可演示：`demo_workspace` 保留故意 bug，现场可稳定复现“发现问题—确认修改—测试通过—总结报告”的完整流程。
-

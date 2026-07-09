@@ -19,6 +19,7 @@ from coding_tools import (
 )
 from context import ContextManager
 from llm import LLMClient
+from memory import LongTermMemory
 from prompts import SYSTEM_PROMPT
 from session import AgentSession
 from tools import ToolRegistry
@@ -32,6 +33,11 @@ HELP_TEXT = """可用命令：
 /context-detail 显示最近一次上下文裁剪详情
 /changes  显示最近一次 Agent 修改的文件
 /rollback 确认后回滚最近一次 Agent 修改
+/memory   列出长期记忆
+/remember <内容> 手动保存一条长期记忆
+/search-memory <关键词> 搜索长期记忆
+/forget <id> 删除指定长期记忆
+/forget-all 确认后清空全部长期记忆
 /clear    清空当前会话上下文
 /new      创建一个新会话
 /exit     退出程序
@@ -39,12 +45,23 @@ HELP_TEXT = """可用命令：
 
 
 def parse_command(text: str) -> str | None:
-    normalized = text.strip().casefold()
+    """Parse a slash command while preserving command arguments verbatim."""
+    stripped = text.strip()
+    normalized = stripped.casefold()
     if normalized in {"exit", "quit"}:
         return f"/{normalized}"
-    if normalized.startswith("/"):
-        return normalized
+    if stripped.startswith("/"):
+        command, separator, rest = stripped.partition(" ")
+        if separator:
+            return f"{command.casefold()}{separator}{rest}"
+        return command.casefold()
     return None
+
+
+def split_command(command: str) -> tuple[str, str]:
+    """Return normalized command name and original argument text."""
+    name, separator, rest = command.partition(" ")
+    return name, rest if separator else ""
 
 
 def _message_role_content(message: Any) -> tuple[str | None, Any]:
@@ -86,17 +103,7 @@ def format_approval_plan(
 def cli_approval_callback(tool_name: str, args: dict[str, Any]) -> bool:
     """Ask the terminal user to approve one write operation."""
     print(format_approval_plan(tool_name, args))
-    while True:
-        try:
-            answer = input("是否允许执行？请输入 yes/no: ").strip().casefold()
-        except (EOFError, KeyboardInterrupt):
-            print("\n未获得确认，已取消修改。")
-            return False
-        if answer in {"yes", "y"}:
-            return True
-        if answer in {"no", "n"}:
-            return False
-        print("请输入 yes 或 no。")
+    return _prompt_yes_no("是否允许执行？请输入 yes/no: ", cancel_message="未获得确认，已取消修改。")
 
 
 def rollback_with_confirmation(
@@ -115,12 +122,33 @@ def rollback_with_confirmation(
     return session.rollback()
 
 
+def forget_all_with_confirmation(
+    session: AgentSession,
+    confirm: Callable[[], bool] | None = None,
+) -> str:
+    """Confirm before clearing all persistent long-term memories."""
+    print(session.describe_memories())
+    if confirm is None:
+        confirm = _prompt_forget_all
+    if not confirm():
+        return "已取消清空长期记忆。"
+    return session.forget_all_memories()
+
+
 def _prompt_rollback() -> bool:
+    return _prompt_yes_no("确认回滚以上文件？请输入 yes/no: ", cancel_message="未获得确认，已取消回滚。")
+
+
+def _prompt_forget_all() -> bool:
+    return _prompt_yes_no("确认清空全部长期记忆？请输入 yes/no: ", cancel_message="未获得确认，已取消清空。")
+
+
+def _prompt_yes_no(prompt: str, cancel_message: str) -> bool:
     while True:
         try:
-            answer = input("确认回滚以上文件？请输入 yes/no: ").strip().casefold()
+            answer = input(prompt).strip().casefold()
         except (EOFError, KeyboardInterrupt):
-            print("\n未获得确认，已取消回滚。")
+            print(f"\n{cancel_message}")
             return False
         if answer in {"yes", "y"}:
             return True
@@ -157,50 +185,70 @@ def main() -> None:
         print(f"配置错误: {exc}")
         return
     context_manager = ContextManager(max_tokens=8000)
-    session = AgentSession(agent, context_manager=context_manager)
-    print("Mini Coding Agent V1.7 已启动。输入 /help 查看命令。")
+    long_term_memory = LongTermMemory()
+    session = AgentSession(
+        agent,
+        context_manager=context_manager,
+        long_term_memory=long_term_memory,
+    )
+    print("Mini Coding Agent V1.8 已启动。输入 /help 查看命令。")
     while True:
         try:
-            user_input = input("\n任务> ").strip()
+            user_input = input("\n任务> ")
         except (EOFError, KeyboardInterrupt):
             print("\n再见。")
             return
-        if not user_input:
+        if not user_input.strip():
             continue
 
         command = parse_command(user_input)
         if command:
-            if command == "/help":
+            command_name, argument = split_command(command)
+            if command_name == "/help":
                 print(HELP_TEXT)
-            elif command == "/history":
+            elif command_name == "/history":
                 print(format_history(session.messages))
-            elif command == "/trace":
+            elif command_name == "/trace":
                 print(session.describe_trace())
-            elif command == "/report":
+            elif command_name == "/report":
                 print(session.generate_report())
-            elif command == "/context":
+            elif command_name == "/context":
                 print(session.describe_context())
-            elif command == "/context-detail":
+            elif command_name == "/context-detail":
                 print(session.describe_context_detail())
-            elif command == "/changes":
+            elif command_name == "/changes":
                 print(session.describe_changes())
-            elif command == "/rollback":
+            elif command_name == "/rollback":
                 print(rollback_with_confirmation(session))
-            elif command == "/clear":
+            elif command_name == "/memory":
+                print(session.describe_memories())
+            elif command_name == "/remember":
+                print(session.remember(argument))
+            elif command_name == "/search-memory":
+                print(session.search_memories(argument.strip()))
+            elif command_name == "/forget":
+                print(session.forget_memory(argument.strip()))
+            elif command_name == "/forget-all":
+                print(forget_all_with_confirmation(session))
+            elif command_name == "/clear":
                 session.clear()
                 print("当前会话已清空。")
-            elif command == "/new":
-                session = AgentSession(agent, context_manager=context_manager)
+            elif command_name == "/new":
+                session = AgentSession(
+                    agent,
+                    context_manager=context_manager,
+                    long_term_memory=long_term_memory,
+                )
                 print("已创建新会话。")
-            elif command in {"/exit", "/quit"}:
+            elif command_name in {"/exit", "/quit"}:
                 print("再见。")
                 return
             else:
-                print(f"未知命令: {command}。输入 /help 查看可用命令。")
+                print(f"未知命令: {command_name}。输入 /help 查看可用命令。")
             continue
 
         try:
-            print(session.ask(user_input))
+            print(session.ask(user_input.strip()))
         except RuntimeError as exc:
             print(f"配置错误: {exc}")
 

@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 from agent import Agent
 from context import ContextManager
+from memory import LongTermMemory
 from session import AgentSession
 
 
@@ -239,3 +240,54 @@ def test_trace_survives_token_budget_context_compression():
         "role": "user",
         "content": "latest trace question",
     }
+
+
+def test_session_long_term_memory_methods_are_manual_and_off_prompt(tmp_path):
+    llm = FakeLLM([answer("answer")])
+    long_term_memory = LongTermMemory(path=tmp_path / "memories.json")
+    session = AgentSession(
+        Agent(llm, FakeTools(), "system"),
+        long_term_memory=long_term_memory,
+    )
+
+    saved = session.remember("Keep Original Case token=secret")
+
+    assert "已保存长期记忆: mem_" in saved
+    assert "Keep Original Case" in session.describe_memories()
+    assert "secret" not in session.describe_memories()
+    assert "<redacted>" in session.describe_memories()
+    assert "Keep Original Case" in session.search_memories("original")
+    assert session.messages == [{"role": "system", "content": "system"}]
+
+    session.ask("question")
+
+    assert all("Keep Original Case" not in str(message) for message in llm.calls[0]["messages"])
+
+
+def test_session_clear_does_not_clear_long_term_memory(tmp_path):
+    long_term_memory = LongTermMemory(path=tmp_path / "memories.json")
+    session = AgentSession(
+        Agent(FakeLLM([answer("answer")]), FakeTools(), "system"),
+        long_term_memory=long_term_memory,
+    )
+    session.remember("Persistent note")
+
+    session.clear()
+
+    assert session.messages == [{"role": "system", "content": "system"}]
+    assert "Persistent note" in session.describe_memories()
+
+
+def test_session_forget_memory_and_forget_all(tmp_path):
+    long_term_memory = LongTermMemory(path=tmp_path / "memories.json")
+    session = AgentSession(
+        Agent(FakeLLM([answer("unused")]), FakeTools(), "system"),
+        long_term_memory=long_term_memory,
+    )
+    first = long_term_memory.add_memory("first")
+    long_term_memory.add_memory("second")
+
+    assert session.forget_memory(first["id"]) == f"已删除长期记忆: {first['id']}"
+    assert session.forget_memory("missing") == "未找到长期记忆: missing"
+    assert session.forget_all_memories() == "已清空 1 条长期记忆。"
+    assert session.describe_memories() == "暂无长期记忆。"
