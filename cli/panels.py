@@ -23,6 +23,8 @@ APPROVED_TOOLS = frozenset({"write_file", "edit_file", "apply_patch"})
 
 def banner_panel(model: str = "", workspace: str = "", memory: bool = True, approval: bool = True) -> None:
     """Render the startup banner."""
+    from rich.columns import Columns
+
     rows: list[tuple[str, str]] = [
         ("Workspace", workspace or "/workspace"),
         ("Model", model[:40] if model else "configuring..."),
@@ -35,16 +37,24 @@ def banner_panel(model: str = "", workspace: str = "", memory: bool = True, appr
     for k, v in rows:
         t.add_row(k, v)
 
-    content = Text()
-    content.append("\n")
-    content.append("CodingAgent CLI", style="bold bright_green")
-    content.append("    v1.10\n\n", style=DIM)
-    content.append(t)
-    content.append("\nCommands\n", style=f"bold {HEADER}")
-    content.append("  /help  /tools  /context  /memory  /changes  /trace  /rollback  /exit\n", style=DIM)
+    header = Text()
+    header.append("CodingAgent CLI", style="bold bright_green")
+    header.append("    v1.10", style=DIM)
+
+    commands = Text("  /help  /tools  /context  /memory  /changes  /trace  /rollback  /exit",
+                    style=DIM)
+
+    inner = Table(show_header=False, box=None, padding=(0, 1))
+    inner.add_column("", ratio=1)
+    inner.add_row(header)
+    inner.add_row("")
+    inner.add_row(t)
+    inner.add_row("")
+    inner.add_row(Text("Commands", style=f"bold {HEADER}"))
+    inner.add_row(commands)
 
     console.print("")
-    console.print(Panel(content, box=box.HEAVY, border_style=BORDER, padding=(1, 3)))
+    console.print(Panel(inner, box=box.HEAVY, border_style=BORDER, padding=(1, 3)))
 
 
 # ----------- Tool call panel -----------
