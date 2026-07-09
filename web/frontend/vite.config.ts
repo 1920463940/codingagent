@@ -5,8 +5,10 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    host: "0.0.0.0",
+    allowedHosts: ["f9elm2uyjt-5173.cnb.run"],
     proxy: {
-      "/api": "http://127.0.0.1:8000"
+      "/api": "http://127.0.0.1:8080"
     }
   }
 });
