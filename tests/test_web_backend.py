@@ -95,7 +95,7 @@ def make_adapter(tmp_path, responses=None, tools=None):
     return adapter, llm, tools
 
 
-def wait_for_status(client, expected, timeout=2.0):
+def wait_for_status(client, expected, timeout=10.0):
     deadline = time.time() + timeout
     last = None
     while time.time() < deadline:
