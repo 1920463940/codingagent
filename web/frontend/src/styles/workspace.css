@@ -1,0 +1,261 @@
+.workspace-shell {
+  height: 100vh;
+  display: grid;
+  grid-template-rows: 54px minmax(0, 1fr) auto;
+  background: var(--bg-app);
+}
+
+.workspace-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+  padding: 0 14px;
+}
+
+.workspace-brand,
+.workspace-status,
+.task-heading-row,
+.sidebar-toolbar,
+.panel-toolbar,
+.composer-actions,
+.terminal-toolbar,
+.terminal-actions {
+  display: flex;
+  align-items: center;
+}
+
+.workspace-brand {
+  min-width: 0;
+  gap: 10px;
+}
+
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  color: var(--accent-strong);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.workspace-brand h1,
+.task-header h2 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.workspace-brand p,
+.task-header p {
+  margin: 3px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.workspace-brand p span {
+  margin-left: 8px;
+  color: var(--text-muted);
+}
+
+.workspace-status {
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.workspace-body {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 260px minmax(520px, 1fr) 340px;
+  overflow: hidden;
+}
+
+.left-sidebar,
+.right-inspector,
+.center-workspace {
+  min-width: 0;
+  min-height: 0;
+}
+
+.left-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-right: 1px solid var(--border-subtle);
+  background: var(--bg-sidebar);
+  padding: 12px;
+  overflow: hidden;
+}
+
+.left-sidebar.collapsed {
+  padding: 8px;
+}
+
+.left-closed .workspace-body {
+  grid-template-columns: 48px minmax(520px, 1fr) 340px;
+}
+
+.right-inspector {
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border-subtle);
+  background: var(--bg-sidebar);
+  overflow: hidden;
+}
+
+.right-inspector.collapsed {
+  display: none;
+}
+
+.right-closed .workspace-body {
+  grid-template-columns: 260px minmax(520px, 1fr);
+}
+
+.left-closed.right-closed .workspace-body {
+  grid-template-columns: 48px minmax(520px, 1fr);
+}
+
+.center-workspace {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-app);
+  overflow: hidden;
+}
+
+.main-task-area {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+  overflow: hidden;
+}
+
+.task-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+  padding: 14px;
+}
+
+.task-heading-row {
+  gap: 10px;
+}
+
+.task-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.timeline-scroll {
+  min-height: 0;
+  overflow: auto;
+  padding: 14px;
+}
+
+.composer {
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+  padding: 10px 14px 12px;
+}
+
+.bottom-terminal {
+  position: relative;
+  display: grid;
+  grid-template-rows: 42px minmax(0, 1fr);
+  min-height: 42px;
+  border-top: 1px solid var(--border-strong);
+  background: var(--terminal-bg);
+  overflow: hidden;
+}
+
+.bottom-terminal.collapsed {
+  grid-template-rows: 42px;
+}
+
+.bottom-terminal.maximized {
+  position: relative;
+  z-index: 5;
+}
+
+.terminal-resize {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  cursor: ns-resize;
+  z-index: 2;
+}
+
+@media (max-width: 1279px) {
+  .workspace-body {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+
+  .right-inspector {
+    position: fixed;
+    top: 54px;
+    right: 0;
+    bottom: 42px;
+    width: min(380px, 92vw);
+    z-index: 4;
+    box-shadow: var(--shadow-soft);
+  }
+
+  .right-inspector.collapsed {
+    display: none;
+  }
+
+  .right-closed .workspace-body,
+  .left-closed.right-closed .workspace-body,
+  .left-closed .workspace-body {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 959px) {
+  .workspace-header {
+    gap: 8px;
+  }
+
+  .workspace-brand p,
+  .model-pill,
+  .connection {
+    display: none;
+  }
+
+  .workspace-body,
+  .right-closed .workspace-body,
+  .left-closed .workspace-body,
+  .left-closed.right-closed .workspace-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .left-sidebar {
+    position: fixed;
+    top: 54px;
+    bottom: 42px;
+    left: 0;
+    width: min(300px, 92vw);
+    z-index: 4;
+    box-shadow: var(--shadow-soft);
+  }
+
+  .left-sidebar.collapsed {
+    display: none;
+  }
+}

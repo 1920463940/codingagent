@@ -2,7 +2,7 @@
 
 一个用于课程演示的多轮本地代码助手。项目通过 **LLM + ToolRegistry + Agent Loop + AgentSession** 展示模型如何持续理解对话、查看项目、读取代码、修改文件、运行测试，并根据工具结果继续工作。项目兼容课程 `exercises/_env.py` 配置模式，可在本地或 CNB 环境运行。
 
-当前版本为 **V1.11**：新增稳定、可重复执行的一键 Web UI 启动脚本。`./start.sh` 会检查环境、安装/补齐依赖、启动 FastAPI 后端和 Vite 前端、完成健康检查，并在成功后只向标准输出打印一个可打开的前端地址。
+当前版本为 **V1.11**：保留稳定、可重复执行的一键 Web UI 启动脚本，并将 Web UI 升级为原创的 Codex-like Agent Workspace。`./start.sh` 会检查环境、安装/补齐依赖、启动 FastAPI 后端和 Vite 前端、完成健康检查，并在成功后只向标准输出打印一个可打开的前端地址。
 
 ## 版本里程碑
 
@@ -25,7 +25,7 @@
 | V1.8 | 新增 JSON 持久化长期记忆 LongTermMemory |
 | V1.9 | 新增 VectorMemory 与离线语义搜索 `/semantic-memory` |
 | V1.10 | 新增本地 Web UI Lite：FastAPI API、三栏 React Console、轮询状态、写入确认弹窗和 Memory 面板 |
-| V1.11 | 新增 `start.sh` / `stop.sh` 一键启动与停止 Web UI，支持 CNB 动态预览域名 |
+| V1.11 | 新增 `start.sh` / `stop.sh` 一键启动与停止 Web UI，支持 CNB 动态预览域名；Web UI 升级为 Workspace Header、任务列表、主执行区、Inspector 和只读 Terminal 的工作台布局 |
 
 ## 核心模块
 
@@ -40,7 +40,7 @@
 - `coding_tools/`：安全的目录、读取、写入、补丁、Git 只读和测试命令工具。
 - `main.py`：组装依赖并提供交互式命令行入口。
 - `web/backend/`：FastAPI 本地 API，复用 `AgentSession`、`ContextManager`、`VectorMemory` 和现有工具注册逻辑。
-- `web/frontend/`：Vite + React + TypeScript 三栏 Agent Console。
+- `web/frontend/`：Vite + React + TypeScript Codex-like Agent Workspace，包含任务列表、主执行区、Inspector、Memory、Skills 和只读 Terminal。
 - `start.sh` / `stop.sh`：一键启动/停止本地 Web UI，管理 `.venv`、前端依赖、后台进程、日志和 CNB 预览地址。
 
 ## 安装
@@ -95,6 +95,20 @@ http://127.0.0.1:5173
 ```
 
 运行日志和 PID 保存在 `.run/`，私有 Node.js 安装在 `.tools/`，这些目录不会提交。
+
+### Codex-like Agent Workspace
+
+Web UI 是本地单用户、全局单任务串行的 Agent Workspace，不替代 CLI，也不重新实现 Agent Loop。页面由五个区域组成：
+
+- 顶部 Workspace Header：显示工作区、状态、后端连接、模型占位和左右栏/终端切换，不展示 Token、API Key、CNB_TOKEN 或完整内部路径。
+- 左侧任务列表：支持新建、搜索、状态筛选、打开、重命名、复制标题、查看报告和删除；运行中或等待审批的任务不能删除。
+- 中间主执行区：显示当前任务、用户输入摘要、Agent 最终回答、工具结果折叠卡片、写入审批区域和底部 Composer。运行中或等待审批时不能重复启动任务。
+- 右侧 Inspector：包含 Trace、Diff / Changes、Context、Memory、Skills、Report。Trace、Changes、Context 和 Report 继续读取后端结果；Memory 保持手动管理，不会自动注入 Agent prompt。
+- 底部 Terminal：只读显示已有安全工具产生的 pytest、bash 白名单、py_compile、stderr、traceback 或构建错误摘要；它不是任意 Shell，不提供命令输入框，不新增 unrestricted shell API。
+
+Web 写入确认仍通过后端 approval callback：当 Agent 请求 `write_file`、`edit_file` 或 `apply_patch` 时，前端只能调用 approval API 允许或拒绝，不能直接执行写入工具。Git 能力仍是只读 `status` / `diff`，Bash 仍使用现有白名单和 `shell=False`。
+
+V1.11 Workspace 额外提供兼容任务历史、只读终端输出和 instruction-only Skills API。Skills 只允许管理 `.agents/skills/<skill-slug>/SKILL.md`，不会执行脚本、不会扩大文件权限，也不会绕过审批。
 
 ### CLI
 

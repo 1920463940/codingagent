@@ -154,9 +154,9 @@ def test_memory_crud_keyword_and_semantic_search_use_tmp_path(tmp_path):
     assert client.delete("/api/memory/missing").status_code == 404
 
 
-def test_task_returns_busy_while_running():
+def test_task_returns_busy_while_running(tmp_path):
     slow_session = SlowSession()
-    adapter = WebSessionAdapter(session=slow_session)
+    adapter = WebSessionAdapter(session=slow_session, memory_path=tmp_path / "memories.json")
     client = TestClient(create_app(adapter=adapter))
 
     assert client.post("/api/task", json={"prompt": "first"}).status_code == 200
@@ -246,3 +246,98 @@ def test_rejected_approval_does_not_execute_write(tmp_path):
 
     assert tools.calls == []
     assert "edit_file" in task["final_answer"]
+
+
+def test_task_history_terminal_and_task_scoped_snapshots(tmp_path):
+    adapter, _llm, tools = make_adapter(
+        tmp_path,
+        responses=[
+            SimpleNamespace(
+                content=None,
+                tool_calls=[
+                    tool_call(
+                        "1",
+                        "bash",
+                        '{"command":"python -m pytest tests -q"}',
+                    )
+                ],
+            ),
+            answer("first answer"),
+            answer("second answer"),
+        ],
+    )
+    client = TestClient(create_app(adapter=adapter))
+
+    first_id = client.get("/api/tasks").json()["active_task_id"]
+    assert client.post(f"/api/tasks/{first_id}/run", json={"prompt": "run tests"}).status_code == 200
+    first_state = wait_for_status(client, "completed")
+    assert first_state["id"] == first_id
+    assert tools.calls[0][0] == "bash"
+
+    terminal = client.get(f"/api/tasks/{first_id}/terminal").json()["items"]
+    assert terminal
+    assert terminal[0]["tool_name"] == "bash"
+
+    second = client.post("/api/tasks", json={"title": "second"}).json()
+    second_id = second["id"]
+    assert client.post(f"/api/tasks/{second_id}/run", json={"prompt": "new task"}).status_code == 200
+    wait_for_status(client, "completed")
+
+    first_trace = client.get(f"/api/tasks/{first_id}/trace").json()["text"]
+    second_trace = client.get(f"/api/tasks/{second_id}/trace").json()["text"]
+    assert "run tests" in first_trace
+    assert "new task" in second_trace
+    assert "new task" not in first_trace
+
+
+def test_running_task_cannot_be_deleted(tmp_path):
+    slow_session = SlowSession()
+    adapter = WebSessionAdapter(session=slow_session, memory_path=tmp_path / "memories.json")
+    client = TestClient(create_app(adapter=adapter))
+
+    task_id = client.get("/api/tasks").json()["active_task_id"]
+    assert client.post(f"/api/tasks/{task_id}/run", json={"prompt": "slow"}).status_code == 200
+
+    response = client.delete(f"/api/tasks/{task_id}")
+    assert response.status_code == 409
+    assert "cannot be deleted" in response.json()["detail"]
+
+    slow_session.release.set()
+    wait_for_status(client, "completed")
+
+
+def test_memory_clear_uses_tmp_path(tmp_path):
+    adapter, _llm, _tools = make_adapter(tmp_path)
+    client = TestClient(create_app(adapter=adapter))
+
+    client.post("/api/memory", json={"text": "one"})
+    client.post("/api/memory", json={"text": "two"})
+
+    cleared = client.delete("/api/memory").json()
+    assert cleared["deleted_count"] == 2
+    assert client.get("/api/memory").json()["items"] == []
+
+
+def test_skills_crud_is_limited_to_skill_root(tmp_path):
+    adapter, _llm, _tools = make_adapter(tmp_path)
+    skills_root = tmp_path / "skills"
+    client = TestClient(create_app(adapter=adapter, skills_root=skills_root))
+
+    created = client.post(
+        "/api/skills",
+        json={"slug": "demo-skill", "title": "Demo Skill", "content": "# Demo Skill\n\nUse concise edits."},
+    ).json()
+    assert created["slug"] == "demo-skill"
+    assert (skills_root / "demo-skill" / "SKILL.md").exists()
+
+    listed = client.get("/api/skills", params={"q": "concise"}).json()["items"]
+    assert [item["slug"] for item in listed] == ["demo-skill"]
+
+    updated = client.patch("/api/skills/demo-skill", json={"content": "# Demo Skill\n\nUpdated."}).json()
+    assert "Updated" in updated["content"]
+
+    invalid = client.post("/api/skills", json={"slug": "../escape", "content": "bad"})
+    assert invalid.status_code == 400
+
+    assert client.delete("/api/skills/demo-skill").json()["deleted"] is True
+    assert not (skills_root / "demo-skill" / "SKILL.md").exists()

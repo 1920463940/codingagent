@@ -13,14 +13,24 @@ from web.backend.schemas import (
     ApprovalRequest,
     ApprovalResponse,
     ContextResponse,
+    MemoryClearResponse,
     MemoryCreateRequest,
     MemoryDeleteResponse,
     MemoryListResponse,
+    RollbackResponse,
+    SkillCreateRequest,
+    SkillListResponse,
+    SkillUpdateRequest,
+    TaskCreateRequest,
+    TaskListResponse,
     TaskRequest,
     TaskStartResponse,
     TaskStateResponse,
+    TaskUpdateRequest,
+    TerminalResponse,
     TextResponse,
 )
+from web.backend.skills import SkillStore, SkillStoreError
 from web.backend.web_session import WebSessionAdapter
 
 ALLOWED_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
@@ -29,6 +39,7 @@ ALLOWED_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
 def create_app(
     adapter: WebSessionAdapter | None = None,
     memory_path: str | Path | None = None,
+    skills_root: str | Path | None = None,
     adapter_factory: Callable[[], WebSessionAdapter] | None = None,
 ) -> FastAPI:
     """Create the API app.
@@ -47,6 +58,7 @@ def create_app(
     )
 
     holder: dict[str, WebSessionAdapter | None] = {"adapter": adapter}
+    skill_store = SkillStore(skills_root or ".agents/skills")
 
     def get_adapter() -> WebSessionAdapter:
         if holder["adapter"] is None:
@@ -63,6 +75,14 @@ def create_app(
         except MemoryStoreError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
+    def skill_call(fn):
+        try:
+            return fn()
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except SkillStoreError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok", "version": "V1.11"}
@@ -73,10 +93,11 @@ def create_app(
 
     @app.post("/api/task", response_model=TaskStartResponse)
     def post_task(request: TaskRequest) -> TaskStartResponse:
-        started = get_adapter().start_task(request.prompt)
+        current = get_adapter()
+        started = current.start_task(request.prompt)
         if not started:
             raise HTTPException(status_code=409, detail="busy: current task is still running or waiting approval")
-        return TaskStartResponse(status="running", message="task started")
+        return TaskStartResponse(status="running", message="task started", task_id=current.active_task_id())
 
     @app.post("/api/approval", response_model=ApprovalResponse)
     def post_approval(request: ApprovalRequest) -> ApprovalResponse:
@@ -92,6 +113,10 @@ def create_app(
     @app.get("/api/report", response_model=TextResponse)
     def get_report() -> TextResponse:
         return TextResponse(text=get_adapter().generate_report())
+
+    @app.post("/api/rollback", response_model=RollbackResponse)
+    def post_rollback() -> RollbackResponse:
+        return RollbackResponse(text=get_adapter().rollback())
 
     @app.get("/api/context", response_model=ContextResponse)
     def get_context() -> ContextResponse:
@@ -127,6 +152,140 @@ def create_app(
         if not deleted:
             raise HTTPException(status_code=404, detail=f"memory not found: {memory_id}")
         return MemoryDeleteResponse(deleted=True, message=f"deleted {memory_id}")
+
+    @app.delete("/api/memory", response_model=MemoryClearResponse)
+    def clear_memory() -> MemoryClearResponse:
+        count = memory_call(lambda: get_adapter().clear_memories())
+        return MemoryClearResponse(deleted_count=count, message=f"deleted {count} memories")
+
+    @app.get("/api/tasks", response_model=TaskListResponse)
+    def list_tasks() -> TaskListResponse:
+        current = get_adapter()
+        return TaskListResponse(active_task_id=current.active_task_id(), items=current.list_tasks())
+
+    @app.post("/api/tasks", response_model=dict)
+    def create_task(request: TaskCreateRequest) -> dict:
+        return get_adapter().create_task(title=request.title).model_dump()
+
+    @app.get("/api/tasks/{task_id}", response_model=TaskStateResponse)
+    def get_task_by_id(task_id: str) -> TaskStateResponse:
+        state = get_adapter().get_task_state_for(task_id)
+        if state is None:
+            raise HTTPException(status_code=404, detail=f"task not found: {task_id}")
+        return state
+
+    @app.patch("/api/tasks/{task_id}", response_model=dict)
+    def update_task(task_id: str, request: TaskUpdateRequest) -> dict:
+        updated = get_adapter().update_task(
+            task_id,
+            title=request.title,
+            selected_skills=request.selected_skills,
+        )
+        if updated is None:
+            raise HTTPException(status_code=404, detail=f"task not found: {task_id}")
+        return updated.model_dump()
+
+    @app.delete("/api/tasks/{task_id}", response_model=dict)
+    def delete_task(task_id: str) -> dict:
+        deleted, message = get_adapter().delete_task(task_id)
+        if not deleted and message == "task not found":
+            raise HTTPException(status_code=404, detail=message)
+        if not deleted:
+            raise HTTPException(status_code=409, detail=message)
+        return {"deleted": True, "message": message}
+
+    @app.post("/api/tasks/{task_id}/run", response_model=TaskStartResponse)
+    def run_task(task_id: str, request: TaskRequest) -> TaskStartResponse:
+        if get_adapter().get_task(task_id) is None:
+            raise HTTPException(status_code=404, detail=f"task not found: {task_id}")
+        started = get_adapter().start_task_for(task_id, request.prompt)
+        if not started:
+            raise HTTPException(status_code=409, detail="busy: current task is still running or waiting approval")
+        return TaskStartResponse(status="running", message="task started", task_id=task_id)
+
+    @app.get("/api/tasks/{task_id}/status", response_model=TaskStateResponse)
+    def get_task_status(task_id: str) -> TaskStateResponse:
+        return get_task_by_id(task_id)
+
+    @app.get("/api/tasks/{task_id}/trace", response_model=TextResponse)
+    def get_task_trace(task_id: str) -> TextResponse:
+        if get_adapter().get_task(task_id) is None:
+            raise HTTPException(status_code=404, detail=f"task not found: {task_id}")
+        return TextResponse(text=get_adapter().describe_trace(task_id))
+
+    @app.get("/api/tasks/{task_id}/changes", response_model=TextResponse)
+    def get_task_changes(task_id: str) -> TextResponse:
+        if get_adapter().get_task(task_id) is None:
+            raise HTTPException(status_code=404, detail=f"task not found: {task_id}")
+        return TextResponse(text=get_adapter().describe_changes(task_id))
+
+    @app.get("/api/tasks/{task_id}/context", response_model=ContextResponse)
+    def get_task_context(task_id: str) -> ContextResponse:
+        if get_adapter().get_task(task_id) is None:
+            raise HTTPException(status_code=404, detail=f"task not found: {task_id}")
+        current = get_adapter()
+        return ContextResponse(
+            overview=current.describe_context(task_id),
+            detail=current.describe_context_detail(task_id),
+        )
+
+    @app.get("/api/tasks/{task_id}/report", response_model=TextResponse)
+    def get_task_report(task_id: str) -> TextResponse:
+        if get_adapter().get_task(task_id) is None:
+            raise HTTPException(status_code=404, detail=f"task not found: {task_id}")
+        return TextResponse(text=get_adapter().generate_report(task_id))
+
+    @app.get("/api/tasks/{task_id}/terminal", response_model=TerminalResponse)
+    def get_task_terminal(task_id: str) -> TerminalResponse:
+        if get_adapter().get_task(task_id) is None:
+            raise HTTPException(status_code=404, detail=f"task not found: {task_id}")
+        return TerminalResponse(items=get_adapter().terminal_entries(task_id), max_items=200)
+
+    @app.post("/api/tasks/{task_id}/approval", response_model=ApprovalResponse)
+    def post_task_approval(task_id: str, request: ApprovalRequest) -> ApprovalResponse:
+        accepted = get_adapter().submit_task_approval(task_id, request.approved)
+        if not accepted:
+            raise HTTPException(status_code=400, detail="no pending approval to resolve for this task")
+        return ApprovalResponse(accepted=True, message="approval submitted")
+
+    @app.get("/api/terminal", response_model=TerminalResponse)
+    def get_terminal() -> TerminalResponse:
+        return TerminalResponse(items=get_adapter().terminal_entries(), max_items=200)
+
+    @app.get("/api/skills", response_model=SkillListResponse)
+    def list_skills(q: str = "") -> SkillListResponse:
+        return SkillListResponse(items=skill_call(lambda: skill_store.list_skills(q)))
+
+    @app.post("/api/skills", response_model=dict)
+    def create_skill(request: SkillCreateRequest) -> dict:
+        return skill_call(
+            lambda: skill_store.create_skill(
+                slug=request.slug,
+                title=request.title,
+                content=request.content,
+            ).model_dump()
+        )
+
+    @app.get("/api/skills/{slug}", response_model=dict)
+    def get_skill(slug: str) -> dict:
+        return skill_call(lambda: skill_store.get_skill(slug).model_dump())
+
+    @app.patch("/api/skills/{slug}", response_model=dict)
+    def update_skill(slug: str, request: SkillUpdateRequest) -> dict:
+        return skill_call(
+            lambda: skill_store.update_skill(
+                slug,
+                title=request.title,
+                content=request.content,
+            ).model_dump()
+        )
+
+    @app.delete("/api/skills/{slug}", response_model=dict)
+    def delete_skill(slug: str) -> dict:
+        deleted = skill_call(lambda: skill_store.delete_skill(slug))
+        if not deleted:
+            raise HTTPException(status_code=404, detail=f"skill not found: {slug}")
+        return {"deleted": True, "message": f"deleted {slug}"}
 
     return app
 

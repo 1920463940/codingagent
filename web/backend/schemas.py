@@ -17,6 +17,7 @@ class TaskRequest(BaseModel):
 class TaskStartResponse(BaseModel):
     status: TaskStatus | Literal["busy"]
     message: str
+    task_id: str | None = None
 
 
 class ApprovalRequest(BaseModel):
@@ -41,11 +42,46 @@ class ToolOutputSummary(BaseModel):
 
 
 class TaskStateResponse(BaseModel):
+    id: str | None = None
+    title: str | None = None
     status: TaskStatus
     final_answer: str | None = None
     error: str | None = None
     pending_approval: PendingApproval | None = None
     tool_outputs: list[ToolOutputSummary] = Field(default_factory=list)
+    updated_at: str | None = None
+    selected_skills: list[str] = Field(default_factory=list)
+
+
+class WorkspaceTask(BaseModel):
+    id: str
+    title: str
+    status: TaskStatus
+    created_at: str
+    updated_at: str
+    summary: str = ""
+    unread: bool = False
+    has_pending_approval: bool = False
+    has_changes: bool = False
+    selected_skills: list[str] = Field(default_factory=list)
+
+
+class TaskListResponse(BaseModel):
+    active_task_id: str | None = None
+    items: list[WorkspaceTask] = Field(default_factory=list)
+
+
+class TaskCreateRequest(BaseModel):
+    title: str | None = None
+
+
+class TaskUpdateRequest(BaseModel):
+    title: str | None = None
+    selected_skills: list[str] | None = None
+
+
+class TaskRunRequest(BaseModel):
+    prompt: str = Field(..., min_length=1)
 
 
 class TextResponse(BaseModel):
@@ -69,3 +105,49 @@ class MemoryListResponse(BaseModel):
 class MemoryDeleteResponse(BaseModel):
     deleted: bool
     message: str
+
+
+class MemoryClearResponse(BaseModel):
+    deleted_count: int
+    message: str
+
+
+class TerminalEntry(BaseModel):
+    id: str
+    kind: str
+    stream: Literal["stdout", "stderr", "system"] = "stdout"
+    text: str
+    tool_name: str | None = None
+    status: str | None = None
+
+
+class TerminalResponse(BaseModel):
+    items: list[TerminalEntry] = Field(default_factory=list)
+    truncated: bool = False
+    max_items: int = 200
+
+
+class RollbackResponse(BaseModel):
+    text: str
+
+
+class SkillRecord(BaseModel):
+    slug: str
+    title: str
+    content: str = ""
+    updated_at: str | None = None
+
+
+class SkillListResponse(BaseModel):
+    items: list[SkillRecord] = Field(default_factory=list)
+
+
+class SkillCreateRequest(BaseModel):
+    slug: str = Field(..., min_length=1, max_length=64)
+    title: str | None = None
+    content: str = Field(default="", max_length=20000)
+
+
+class SkillUpdateRequest(BaseModel):
+    title: str | None = None
+    content: str | None = Field(default=None, max_length=20000)

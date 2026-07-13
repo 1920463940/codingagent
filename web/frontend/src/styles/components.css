@@ -1,0 +1,229 @@
+.primary-button,
+.secondary-button,
+.ghost-button,
+.icon-button,
+.terminal-button,
+.select-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 32px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  cursor: pointer;
+}
+
+.primary-button {
+  border-color: #3b74ad;
+  background: #255f9d;
+}
+
+.primary-button:hover {
+  background: #2f6fb4;
+}
+
+.secondary-button:hover,
+.ghost-button:hover,
+.icon-button:hover,
+.terminal-button:hover {
+  border-color: var(--border-strong);
+  background: #242a32;
+}
+
+.primary-button.wide {
+  width: 100%;
+}
+
+.ghost-button {
+  padding: 0 10px;
+}
+
+.secondary-button {
+  padding: 0 12px;
+}
+
+.icon-button {
+  width: 32px;
+  padding: 0;
+}
+
+.danger-text {
+  color: var(--danger);
+}
+
+.connection,
+.model-pill {
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 5px 9px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.connection.connected::before,
+.connection.disconnected::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 999px;
+  background: var(--success);
+}
+
+.connection.disconnected::before {
+  background: var(--danger);
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 5px 9px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.status-running {
+  color: var(--accent-strong);
+}
+
+.status-waiting_approval {
+  color: var(--warning);
+}
+
+.status-completed {
+  color: var(--success);
+}
+
+.status-failed {
+  color: var(--danger);
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.search-box,
+.input-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  padding: 0 9px;
+}
+
+.input-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 0;
+  border: 0;
+}
+
+.input-row.three {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+input,
+textarea,
+select {
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.search-box input {
+  min-height: 34px;
+  border: 0;
+}
+
+input,
+select {
+  min-height: 34px;
+  padding: 0 10px;
+}
+
+textarea {
+  min-height: 86px;
+  resize: vertical;
+  padding: 10px;
+  line-height: 1.45;
+}
+
+pre {
+  margin: 0;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  padding: 10px;
+  font: 12px/1.5 "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.empty-state,
+.empty-task {
+  display: grid;
+  place-items: center;
+  gap: 10px;
+  min-height: 120px;
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  text-align: center;
+  padding: 18px;
+}
+
+.notice {
+  margin: 10px 14px 0;
+  border: 1px solid rgba(231, 184, 93, 0.35);
+  border-radius: var(--radius);
+  background: rgba(231, 184, 93, 0.12);
+  color: #f0c777;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.notice.error {
+  border-color: rgba(241, 118, 118, 0.35);
+  background: rgba(241, 118, 118, 0.12);
+  color: var(--danger);
+}
+
+.skill-chips,
+.composer-skills,
+.task-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.skill-chips span,
+.composer-skills span,
+.task-flags span {
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 3px 7px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}

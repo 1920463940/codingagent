@@ -94,11 +94,15 @@ def test_vite_config_uses_dynamic_hosts_and_backend_port_8000():
 
 
 def test_frontend_uses_relative_api_paths_only():
-    source = (ROOT / "web/frontend/src/main.tsx").read_text(encoding="utf-8")
+    source = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in (ROOT / "web/frontend/src").rglob("*")
+        if path.is_file() and path.suffix in {".ts", ".tsx", ".css"}
+    )
 
     assert "localhost" not in source
     assert "127.0.0.1" not in source
     assert "8000" not in source
     assert "8080" not in source
     assert '"/api/task"' in source
-    assert '"/api/health"' not in source
+    assert '"/api/health"' in source
