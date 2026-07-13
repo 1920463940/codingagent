@@ -2,7 +2,7 @@
 
 一个用于课程演示的多轮本地代码助手。项目通过 **LLM + ToolRegistry + Agent Loop + AgentSession** 展示模型如何持续理解对话、查看项目、读取代码、修改文件、运行测试，并根据工具结果继续工作。项目兼容课程 `exercises/_env.py` 配置模式，可在本地或 CNB 环境运行。
 
-当前版本为 **V1.10**：新增本地 Web UI Lite，FastAPI 后端复用现有 `AgentSession`，React + Vite + TypeScript 前端提供三栏 Agent Console。CLI 仍然保留；Web 端继续通过 approval callback 执行写入确认，不绕过 `write_file`、`edit_file`、`apply_patch` 的安全边界。
+当前版本为 **V1.11**：新增稳定、可重复执行的一键 Web UI 启动脚本。`./start.sh` 会检查环境、安装/补齐依赖、启动 FastAPI 后端和 Vite 前端、完成健康检查，并在成功后只向标准输出打印一个可打开的前端地址。
 
 ## 版本里程碑
 
@@ -25,6 +25,7 @@
 | V1.8 | 新增 JSON 持久化长期记忆 LongTermMemory |
 | V1.9 | 新增 VectorMemory 与离线语义搜索 `/semantic-memory` |
 | V1.10 | 新增本地 Web UI Lite：FastAPI API、三栏 React Console、轮询状态、写入确认弹窗和 Memory 面板 |
+| V1.11 | 新增 `start.sh` / `stop.sh` 一键启动与停止 Web UI，支持 CNB 动态预览域名 |
 
 ## 核心模块
 
@@ -40,6 +41,7 @@
 - `main.py`：组装依赖并提供交互式命令行入口。
 - `web/backend/`：FastAPI 本地 API，复用 `AgentSession`、`ContextManager`、`VectorMemory` 和现有工具注册逻辑。
 - `web/frontend/`：Vite + React + TypeScript 三栏 Agent Console。
+- `start.sh` / `stop.sh`：一键启动/停止本地 Web UI，管理 `.venv`、前端依赖、后台进程、日志和 CNB 预览地址。
 
 ## 安装
 
@@ -63,6 +65,38 @@ LLM_TIMEOUT=60
 在 CNB 环境中，`_env.py` 可自动使用 `CNB_API_ENDPOINT`、`CNB_REPO_SLUG`、`CNB_TOKEN` 连接课程模型网关。不要提交 `.env`。
 
 ## 运行
+
+### 一键启动 Web UI
+
+在 CNB Workspace 或本地 Linux shell 中，项目根目录执行：
+
+```bash
+./start.sh
+```
+
+成功后，脚本标准输出只包含一行前端地址。CNB 中会输出形如：
+
+```text
+https://xxxxxx-5173.cnb.run
+```
+
+本地非 CNB 环境会输出：
+
+```text
+http://127.0.0.1:5173
+```
+
+`start.sh` 会自动创建 `.venv`、安装 Python 依赖、检查或安装私有 Node.js LTS、安装前端依赖、启动后端 `8000` 与前端 `5173`，并确认 `http://127.0.0.1:8000/api/health` 和 `http://127.0.0.1:5173/api/health` 均可访问。CNB 中会根据 `CNB_VSCODE_PROXY_URI` 动态计算当前预览 Host，不会把随机域名写进 Git 工作区。
+
+停止后台服务：
+
+```bash
+./stop.sh
+```
+
+运行日志和 PID 保存在 `.run/`，私有 Node.js 安装在 `.tools/`，这些目录不会提交。
+
+### CLI
 
 ```powershell
 .\.venv\Scripts\python.exe main.py

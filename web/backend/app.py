@@ -37,7 +37,7 @@ def create_app(
     The module-level app lazily creates the real adapter on first non-health use.
     """
 
-    app = FastAPI(title="Mini Coding Agent Web UI", version="1.10")
+    app = FastAPI(title="Mini Coding Agent Web UI", version="1.11")
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(ALLOWED_ORIGINS),
@@ -65,7 +65,7 @@ def create_app(
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
-        return {"status": "ok", "version": "V1.10"}
+        return {"status": "ok", "version": "V1.11"}
 
     @app.get("/api/task", response_model=TaskStateResponse)
     def get_task() -> TaskStateResponse:
