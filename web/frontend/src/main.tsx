@@ -95,7 +95,7 @@ function App() {
 
   async function refreshTask() {
     const next = await api<TaskState>("/api/task");
-    setTask(next);
+    setTask((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
   }
 
   async function refreshPanels() {
@@ -106,21 +106,25 @@ function App() {
       api<{ overview: string; detail: string }>("/api/context"),
       api<{ items: MemoryRecord[] }>("/api/memory")
     ]);
-    setTrace(traceData.text);
-    setReport(reportData.text);
-    setChanges(changesData.text);
-    setContext(contextData);
-    setMemories(memoryData.items);
+    setTrace((prev) => (prev === traceData.text ? prev : traceData.text));
+    setReport((prev) => (prev === reportData.text ? prev : reportData.text));
+    setChanges((prev) => (prev === changesData.text ? prev : changesData.text));
+    setContext((prev) => (JSON.stringify(prev) === JSON.stringify(contextData) ? prev : contextData));
+    setMemories((prev) => (JSON.stringify(prev) === JSON.stringify(memoryData.items) ? prev : memoryData.items));
   }
 
   useEffect(() => {
     refreshTask().catch((error) => setNotice(error.message));
     refreshPanels().catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!busy) return;
     const timer = window.setInterval(() => {
       refreshTask().catch((error) => setNotice(error.message));
-    }, 1200);
+    }, 2000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [busy]);
 
   useEffect(() => {
     if (task.status === "completed" || task.status === "failed" || task.status === "waiting_approval") {
