@@ -7,7 +7,14 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 
-TaskStatus = Literal["idle", "running", "waiting_approval", "completed", "failed"]
+TaskStatus = Literal[
+    "idle",
+    "running",
+    "waiting_approval",
+    "completed",
+    "failed",
+    "interrupted",
+]
 
 
 class TaskRequest(BaseModel):
@@ -41,6 +48,13 @@ class ToolOutputSummary(BaseModel):
     result_summary: str
 
 
+class DisplayMessage(BaseModel):
+    id: str
+    role: Literal["user", "assistant", "system", "error"]
+    content: str
+    created_at: str
+
+
 class TaskStateResponse(BaseModel):
     id: str | None = None
     title: str | None = None
@@ -51,6 +65,8 @@ class TaskStateResponse(BaseModel):
     tool_outputs: list[ToolOutputSummary] = Field(default_factory=list)
     updated_at: str | None = None
     selected_skills: list[str] = Field(default_factory=list)
+    display_messages: list[DisplayMessage] = Field(default_factory=list)
+    legacy_snapshot: bool = False
 
 
 class WorkspaceTask(BaseModel):
@@ -64,6 +80,7 @@ class WorkspaceTask(BaseModel):
     has_pending_approval: bool = False
     has_changes: bool = False
     selected_skills: list[str] = Field(default_factory=list)
+    legacy_snapshot: bool = False
 
 
 class TaskListResponse(BaseModel):
@@ -78,6 +95,10 @@ class TaskCreateRequest(BaseModel):
 class TaskUpdateRequest(BaseModel):
     title: str | None = None
     selected_skills: list[str] | None = None
+
+
+class TaskSkillsUpdateRequest(BaseModel):
+    selected_skills: list[str] = Field(default_factory=list)
 
 
 class TaskRunRequest(BaseModel):

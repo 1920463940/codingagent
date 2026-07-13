@@ -62,6 +62,7 @@ export function MainTaskArea({
       <Composer
         busy={busy}
         waitingApproval={state.status === "waiting_approval"}
+        legacySnapshot={state.legacy_snapshot || task.legacy_snapshot}
         selectedSkills={state.selected_skills || task.selected_skills || []}
         onSubmit={onRun}
         pollPaused={pollPaused}

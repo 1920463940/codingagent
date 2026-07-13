@@ -1,4 +1,4 @@
-import { CheckCircle2, Circle, Loader2, ShieldAlert, XCircle } from "lucide-react";
+import { CheckCircle2, Circle, Loader2, OctagonPause, ShieldAlert, XCircle } from "lucide-react";
 import type { TaskStatus } from "../../api/types";
 
 const labels: Record<TaskStatus, string> = {
@@ -6,7 +6,8 @@ const labels: Record<TaskStatus, string> = {
   running: "Running",
   waiting_approval: "Approval",
   completed: "Done",
-  failed: "Failed"
+  failed: "Failed",
+  interrupted: "Interrupted"
 };
 
 export function TaskStatusBadge({ status, compact = false }: { status: TaskStatus; compact?: boolean }) {
@@ -19,6 +20,8 @@ export function TaskStatusBadge({ status, compact = false }: { status: TaskStatu
       <CheckCircle2 size={14} />
     ) : status === "failed" ? (
       <XCircle size={14} />
+    ) : status === "interrupted" ? (
+      <OctagonPause size={14} />
     ) : (
       <Circle size={14} />
     );

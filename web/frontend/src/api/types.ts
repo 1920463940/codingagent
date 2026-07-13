@@ -1,4 +1,4 @@
-export type TaskStatus = "idle" | "running" | "waiting_approval" | "completed" | "failed";
+export type TaskStatus = "idle" | "running" | "waiting_approval" | "completed" | "failed" | "interrupted";
 
 export type PendingApproval = {
   id: string;
@@ -12,6 +12,13 @@ export type ToolOutput = {
   result_summary: string;
 };
 
+export type DisplayMessage = {
+  id: string;
+  role: "user" | "assistant" | "system" | "error";
+  content: string;
+  created_at: string;
+};
+
 export type TaskState = {
   id?: string | null;
   title?: string | null;
@@ -22,6 +29,8 @@ export type TaskState = {
   tool_outputs: ToolOutput[];
   updated_at?: string | null;
   selected_skills: string[];
+  display_messages: DisplayMessage[];
+  legacy_snapshot: boolean;
 };
 
 export type WorkspaceTask = {
@@ -35,6 +44,7 @@ export type WorkspaceTask = {
   has_pending_approval: boolean;
   has_changes: boolean;
   selected_skills: string[];
+  legacy_snapshot: boolean;
 };
 
 export type TaskListResponse = {
@@ -90,5 +100,7 @@ export const emptyTaskState: TaskState = {
   error: null,
   pending_approval: null,
   tool_outputs: [],
-  selected_skills: []
+  selected_skills: [],
+  display_messages: [],
+  legacy_snapshot: false
 };

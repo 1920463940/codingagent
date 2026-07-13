@@ -29,6 +29,7 @@ export function TaskHeader({
           {state.updated_at || task?.updated_at ? formatDate(state.updated_at || task?.updated_at || "") : "not yet"}
         </p>
         <div className="skill-chips">
+          {(state.legacy_snapshot || task?.legacy_snapshot) && <span>legacy snapshot</span>}
           {selectedSkills.length ? selectedSkills.map((skill) => <span key={skill}>{skill}</span>) : <span>No skills selected</span>}
         </div>
       </div>

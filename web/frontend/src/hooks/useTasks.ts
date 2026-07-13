@@ -3,10 +3,28 @@ import { client } from "../api/client";
 import type { TaskListResponse, WorkspaceTask } from "../api/types";
 
 const emptyTasks: TaskListResponse = { active_task_id: null, items: [] };
+const currentConversationKey = "codingAgent.currentConversationId";
+
+function readCurrentConversationId() {
+  try {
+    return window.localStorage.getItem(currentConversationKey);
+  } catch {
+    return null;
+  }
+}
+
+function writeCurrentConversationId(taskId: string | null) {
+  try {
+    if (taskId) window.localStorage.setItem(currentConversationKey, taskId);
+    else window.localStorage.removeItem(currentConversationKey);
+  } catch {
+    // Ignore unavailable browser storage.
+  }
+}
 
 export function useTasks() {
   const [tasks, setTasks] = useState<TaskListResponse>(emptyTasks);
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(() => readCurrentConversationId());
   const [error, setError] = useState("");
   const lastJsonRef = useRef("");
 
@@ -17,7 +35,18 @@ export function useTasks() {
       lastJsonRef.current = nextJson;
       setTasks(next);
     }
-    setSelectedTaskId((current) => current || next.active_task_id || next.items[0]?.id || null);
+    setSelectedTaskId((current) => {
+      const ids = new Set(next.items.map((item) => item.id));
+      const stored = readCurrentConversationId();
+      const preferred =
+        (current && ids.has(current) && current) ||
+        (stored && ids.has(stored) && stored) ||
+        (next.active_task_id && ids.has(next.active_task_id) && next.active_task_id) ||
+        next.items[0]?.id ||
+        null;
+      writeCurrentConversationId(preferred);
+      return preferred;
+    });
     setError("");
     return next;
   }, []);
@@ -33,6 +62,7 @@ export function useTasks() {
   const createTask = useCallback(async () => {
     const task = await client.createTask("New task");
     setSelectedTaskId(task.id);
+    writeCurrentConversationId(task.id);
     await refreshTasks();
     return task;
   }, [refreshTasks]);
@@ -47,7 +77,7 @@ export function useTasks() {
 
   const updateTaskSkills = useCallback(
     async (taskId: string, selected_skills: string[]) => {
-      await client.updateTask(taskId, { selected_skills });
+      await client.updateTaskSkills(taskId, selected_skills);
       await refreshTasks();
     },
     [refreshTasks]
@@ -60,7 +90,11 @@ export function useTasks() {
       }
       if (!window.confirm(`Delete task "${task.title}"?`)) return;
       await client.deleteTask(task.id);
-      setSelectedTaskId((current) => (current === task.id ? null : current));
+      setSelectedTaskId((current) => {
+        const next = current === task.id ? null : current;
+        writeCurrentConversationId(next);
+        return next;
+      });
       await refreshTasks();
     },
     [refreshTasks]
@@ -70,6 +104,7 @@ export function useTasks() {
     async (taskId: string, prompt: string) => {
       await client.runTask(taskId, prompt);
       setSelectedTaskId(taskId);
+      writeCurrentConversationId(taskId);
       await refreshTasks();
     },
     [refreshTasks]
@@ -78,7 +113,10 @@ export function useTasks() {
   return {
     tasks,
     selectedTaskId,
-    setSelectedTaskId,
+    setSelectedTaskId: (taskId: string | null) => {
+      writeCurrentConversationId(taskId);
+      setSelectedTaskId(taskId);
+    },
     refreshTasks,
     createTask,
     renameTask,

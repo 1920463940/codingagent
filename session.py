@@ -11,6 +11,75 @@ from memory import LongTermMemory, MemoryStoreError
 from trace import TaskTrace
 
 
+STATE_SCHEMA_VERSION = 1
+SUMMARY_PREFIX = "History summary:"
+
+
+def _value(obj: Any, key: str, default: Any = None) -> Any:
+    if isinstance(obj, dict):
+        return obj.get(key, default)
+    return getattr(obj, key, default)
+
+
+def _jsonable(value: Any) -> Any:
+    if value is None or isinstance(value, str | int | float | bool):
+        return value
+    if isinstance(value, list | tuple):
+        return [_jsonable(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): _jsonable(item) for key, item in value.items()}
+    model_dump = getattr(value, "model_dump", None)
+    if callable(model_dump):
+        return _jsonable(model_dump())
+    return str(value)
+
+
+def _normalize_tool_call(tool_call: Any) -> dict[str, Any]:
+    function = _value(tool_call, "function", {}) or {}
+    name = _value(function, "name", "") or ""
+    arguments = _value(function, "arguments", "") or ""
+    return {
+        "id": str(_value(tool_call, "id", "") or ""),
+        "type": str(_value(tool_call, "type", "function") or "function"),
+        "function": {
+            "name": str(name),
+            "arguments": str(arguments),
+        },
+    }
+
+
+def _normalize_message(message: Any) -> dict[str, Any]:
+    role = _value(message, "role", None) or "assistant"
+    normalized: dict[str, Any] = {"role": str(role)}
+    content = _value(message, "content", None)
+    if content is not None or normalized["role"] in {"assistant", "tool"}:
+        normalized["content"] = _jsonable(content)
+
+    name = _value(message, "name", None)
+    if name:
+        normalized["name"] = str(name)
+
+    if normalized["role"] == "assistant":
+        tool_calls = _value(message, "tool_calls", None) or []
+        if tool_calls:
+            normalized["tool_calls"] = [
+                _normalize_tool_call(tool_call) for tool_call in tool_calls
+            ]
+
+    if normalized["role"] == "tool":
+        normalized["tool_call_id"] = str(_value(message, "tool_call_id", "") or "")
+
+    return normalized
+
+
+def _is_history_summary(message: dict[str, Any]) -> bool:
+    return (
+        message.get("role") == "system"
+        and isinstance(message.get("content"), str)
+        and str(message.get("content")).startswith(SUMMARY_PREFIX)
+    )
+
+
 class AgentSession:
     """Keep one system prompt and the complete history for a CLI session."""
 
@@ -170,6 +239,54 @@ class AgentSession:
 
     def clear(self) -> None:
         self.messages[:] = [{"role": "system", "content": self.system_prompt}]
+        self.last_trace = None
+        if hasattr(self, "change_tracker"):
+            self.change_tracker.clear()
+        if self.context_manager is not None:
+            self.context_manager.reset_observation()
+
+    def export_state(self) -> dict[str, Any]:
+        """Return a JSON-serializable conversation state.
+
+        Runtime-only dependencies such as the LLM client, tool registry,
+        approval callback, threads, locks, and events intentionally stay out of
+        this payload. A caller should create a fresh AgentSession and then call
+        restore_state().
+        """
+        return {
+            "schema_version": STATE_SCHEMA_VERSION,
+            "system_prompt": self.system_prompt,
+            "messages": [_normalize_message(message) for message in self.messages],
+        }
+
+    def restore_state(self, state: dict[str, Any]) -> None:
+        """Restore a previously exported message chain into this session."""
+        messages_value = state.get("messages") if isinstance(state, dict) else None
+        raw_messages = messages_value if isinstance(messages_value, list) else []
+        normalized_messages = [_normalize_message(message) for message in raw_messages]
+
+        system_prompt = (
+            state.get("system_prompt")
+            if isinstance(state, dict) and isinstance(state.get("system_prompt"), str)
+            else self.system_prompt
+        )
+        prompt_message: dict[str, Any] | None = None
+        restored: list[dict[str, Any]] = []
+
+        for message in normalized_messages:
+            if message.get("role") != "system" or _is_history_summary(message):
+                restored.append(message)
+                continue
+            if prompt_message is None:
+                prompt_message = message
+                if isinstance(message.get("content"), str):
+                    system_prompt = str(message["content"])
+            elif message.get("content") != prompt_message.get("content"):
+                restored.append(message)
+
+        self.system_prompt = system_prompt
+        first_system = prompt_message or {"role": "system", "content": self.system_prompt}
+        self.messages[:] = [first_system, *restored]
         self.last_trace = None
         if hasattr(self, "change_tracker"):
             self.change_tracker.clear()

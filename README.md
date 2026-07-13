@@ -2,7 +2,7 @@
 
 一个用于课程演示的多轮本地代码助手。项目通过 **LLM + ToolRegistry + Agent Loop + AgentSession** 展示模型如何持续理解对话、查看项目、读取代码、修改文件、运行测试，并根据工具结果继续工作。项目兼容课程 `exercises/_env.py` 配置模式，可在本地或 CNB 环境运行。
 
-当前版本为 **V1.11**：保留稳定、可重复执行的一键 Web UI 启动脚本，并将 Web UI 升级为原创的 Codex-like Agent Workspace。`./start.sh` 会检查环境、安装/补齐依赖、启动 FastAPI 后端和 Vite 前端、完成健康检查，并在成功后只向标准输出打印一个可打开的前端地址。
+当前版本为 **V1.13**：在稳定一键启动和 Codex-like Agent Workspace 基础上，新增可恢复的多对话能力。每个 Web 对话拥有独立 `AgentSession`、消息上下文、summary、Skills、Trace、Changes、Report 和 Terminal，后端重启后可从 `.web-data/conversations/` 恢复历史对话并继续交流；全局仍保持单任务串行执行。
 
 ## 版本里程碑
 
@@ -26,6 +26,7 @@
 | V1.9 | 新增 VectorMemory 与离线语义搜索 `/semantic-memory` |
 | V1.10 | 新增本地 Web UI Lite：FastAPI API、三栏 React Console、轮询状态、写入确认弹窗和 Memory 面板 |
 | V1.11 | 新增 `start.sh` / `stop.sh` 一键启动与停止 Web UI，支持 CNB 动态预览域名；Web UI 升级为 Workspace Header、任务列表、主执行区、Inspector 和只读 Terminal 的工作台布局 |
+| V1.13 | Web UI 新增可恢复多对话：对话级 `AgentSession`、磁盘持久化、重启恢复、conversation-scoped approval 和全局单任务串行 |
 
 ## 核心模块
 
@@ -109,6 +110,8 @@ Web UI 是本地单用户、全局单任务串行的 Agent Workspace，不替代
 Web 写入确认仍通过后端 approval callback：当 Agent 请求 `write_file`、`edit_file` 或 `apply_patch` 时，前端只能调用 approval API 允许或拒绝，不能直接执行写入工具。Git 能力仍是只读 `status` / `diff`，Bash 仍使用现有白名单和 `shell=False`。
 
 V1.11 Workspace 额外提供兼容任务历史、只读终端输出和 instruction-only Skills API。Skills 只允许管理 `.agents/skills/<skill-slug>/SKILL.md`，不会执行脚本、不会扩大文件权限，也不会绕过审批。
+
+V1.13 Workspace 将左侧任务升级为真实多对话列表。每个对话都会保存可恢复的 `AgentSession` 消息链，包括 `system`、`user`、`assistant`、`assistant.tool_calls`、`tool`、`tool_call_id` 和 summary message；运行时对象如 LLM client、工具注册表、线程、锁、Event 和 approval callback 不会被序列化。对话数据写入 `.web-data/conversations/<uuid>.json`，该目录不会提交到仓库。后端重启后，已完成、失败或空闲对话可继续使用；重启前仍在 `running` 或 `waiting_approval` 的对话会标记为 `interrupted`，不会自动恢复未完成写入或旧 pending approval。
 
 ### CLI
 

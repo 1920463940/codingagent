@@ -107,6 +107,10 @@
   color: var(--danger);
 }
 
+.status-interrupted {
+  color: var(--warning);
+}
+
 .spin {
   animation: spin 1s linear infinite;
 }

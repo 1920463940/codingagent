@@ -13,6 +13,31 @@ import { useTasks } from "./hooks/useTasks";
 import { useTerminal } from "./hooks/useTerminal";
 import type { WorkspaceTask } from "./api/types";
 
+const layoutKeys = {
+  leftOpen: "codingAgent.layout.leftOpen",
+  rightOpen: "codingAgent.layout.rightOpen",
+  terminalOpen: "codingAgent.layout.terminalOpen"
+};
+
+function readStoredBool(key: string, fallback: boolean) {
+  try {
+    const value = window.localStorage.getItem(key);
+    if (value === "true") return true;
+    if (value === "false") return false;
+  } catch {
+    return fallback;
+  }
+  return fallback;
+}
+
+function writeStoredBool(key: string, value: boolean) {
+  try {
+    window.localStorage.setItem(key, String(value));
+  } catch {
+    // Ignore unavailable browser storage.
+  }
+}
+
 export default function App() {
   const {
     tasks,
@@ -32,9 +57,9 @@ export default function App() {
   const { data: inspector, refreshInspector } = useInspector(selectedTaskId, refreshKey);
   const terminal = useTerminal(selectedTaskId, refreshKey);
   const skills = useSkills();
-  const [leftOpen, setLeftOpen] = useState(true);
-  const [rightOpen, setRightOpen] = useState(true);
-  const [terminalOpen, setTerminalOpen] = useState(true);
+  const [leftOpen, setLeftOpen] = useState(() => readStoredBool(layoutKeys.leftOpen, true));
+  const [rightOpen, setRightOpen] = useState(() => readStoredBool(layoutKeys.rightOpen, true));
+  const [terminalOpen, setTerminalOpen] = useState(() => readStoredBool(layoutKeys.terminalOpen, true));
   const [terminalHeight, setTerminalHeight] = useState(230);
   const [activeInspector, setActiveInspector] = useState<InspectorTab>("trace");
   const [notice, setNotice] = useState("");
@@ -51,6 +76,18 @@ export default function App() {
       refreshTasks().catch(() => undefined);
     }
   }, [refreshTasks, task.status, task.updated_at]);
+
+  useEffect(() => {
+    writeStoredBool(layoutKeys.leftOpen, leftOpen);
+  }, [leftOpen]);
+
+  useEffect(() => {
+    writeStoredBool(layoutKeys.rightOpen, rightOpen);
+  }, [rightOpen]);
+
+  useEffect(() => {
+    writeStoredBool(layoutKeys.terminalOpen, terminalOpen);
+  }, [terminalOpen]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

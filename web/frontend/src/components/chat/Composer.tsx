@@ -4,6 +4,7 @@ import { KeyboardEvent, useState } from "react";
 export function Composer({
   busy,
   waitingApproval,
+  legacySnapshot,
   selectedSkills,
   onSubmit,
   pollPaused,
@@ -11,6 +12,7 @@ export function Composer({
 }: {
   busy: boolean;
   waitingApproval: boolean;
+  legacySnapshot: boolean;
   selectedSkills: string[];
   onSubmit: (text: string) => Promise<void>;
   pollPaused: boolean;
@@ -19,7 +21,7 @@ export function Composer({
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
 
-  const disabled = busy || waitingApproval || sending;
+  const disabled = busy || waitingApproval || legacySnapshot || sending;
   const send = async () => {
     const clean = text.trim();
     if (!clean || disabled) return;
@@ -49,7 +51,13 @@ export function Composer({
         onChange={(event) => setText(event.target.value)}
         onKeyDown={onKeyDown}
         disabled={disabled}
-        placeholder={waitingApproval ? "Resolve the write approval before sending another task." : "Describe the coding task..."}
+        placeholder={
+          legacySnapshot
+            ? "This legacy snapshot has no recoverable AgentSession context."
+            : waitingApproval
+              ? "Resolve the write approval before sending another task."
+              : "Describe the coding task..."
+        }
       />
       <div className="composer-actions">
         <span>{busy ? "Agent is busy" : "Enter sends · Shift+Enter adds a line"}</span>

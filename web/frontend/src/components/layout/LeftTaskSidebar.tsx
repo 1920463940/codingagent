@@ -57,6 +57,7 @@ export function LeftTaskSidebar({
             <option value="waiting_approval">Waiting approval</option>
             <option value="completed">Completed</option>
             <option value="failed">Failed</option>
+            <option value="interrupted">Interrupted</option>
           </select>
           <TaskList
             tasks={filtered}

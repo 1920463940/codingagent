@@ -24,6 +24,7 @@ from web.backend.schemas import (
     TaskCreateRequest,
     TaskListResponse,
     TaskRequest,
+    TaskSkillsUpdateRequest,
     TaskStartResponse,
     TaskStateResponse,
     TaskUpdateRequest,
@@ -39,6 +40,7 @@ ALLOWED_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
 def create_app(
     adapter: WebSessionAdapter | None = None,
     memory_path: str | Path | None = None,
+    data_root: str | Path | None = None,
     skills_root: str | Path | None = None,
     adapter_factory: Callable[[], WebSessionAdapter] | None = None,
 ) -> FastAPI:
@@ -48,7 +50,7 @@ def create_app(
     The module-level app lazily creates the real adapter on first non-health use.
     """
 
-    app = FastAPI(title="Mini Coding Agent Web UI", version="1.11")
+    app = FastAPI(title="Mini Coding Agent Web UI", version="1.13")
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(ALLOWED_ORIGINS),
@@ -62,10 +64,13 @@ def create_app(
 
     def get_adapter() -> WebSessionAdapter:
         if holder["adapter"] is None:
+            effective_data_root = data_root
+            if effective_data_root is None and memory_path is not None:
+                effective_data_root = Path(memory_path).parent / ".web-data"
             holder["adapter"] = (
                 adapter_factory()
                 if adapter_factory is not None
-                else WebSessionAdapter(memory_path=memory_path)
+                else WebSessionAdapter(memory_path=memory_path, data_root=effective_data_root)
             )
         return holder["adapter"]
 
@@ -85,7 +90,7 @@ def create_app(
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
-        return {"status": "ok", "version": "V1.11"}
+        return {"status": "ok", "version": "V1.13"}
 
     @app.get("/api/task", response_model=TaskStateResponse)
     def get_task() -> TaskStateResponse:
@@ -179,6 +184,16 @@ def create_app(
         updated = get_adapter().update_task(
             task_id,
             title=request.title,
+            selected_skills=request.selected_skills,
+        )
+        if updated is None:
+            raise HTTPException(status_code=404, detail=f"task not found: {task_id}")
+        return updated.model_dump()
+
+    @app.put("/api/tasks/{task_id}/skills", response_model=dict)
+    def put_task_skills(task_id: str, request: TaskSkillsUpdateRequest) -> dict:
+        updated = get_adapter().update_task(
+            task_id,
             selected_skills=request.selected_skills,
         )
         if updated is None:

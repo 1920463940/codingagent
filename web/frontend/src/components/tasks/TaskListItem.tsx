@@ -32,6 +32,7 @@ export function TaskListItem({
         {task.has_pending_approval && <span>approval</span>}
         {task.unread && <span>new</span>}
         {task.has_changes && <span>files</span>}
+        {task.legacy_snapshot && <span>legacy</span>}
       </div>
       <details className="task-menu">
         <summary aria-label="Task actions">

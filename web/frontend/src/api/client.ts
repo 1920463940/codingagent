@@ -47,6 +47,11 @@ export const client = {
       method: "PATCH",
       body: JSON.stringify(payload)
     }),
+  updateTaskSkills: (taskId: string, selected_skills: string[]) =>
+    api<WorkspaceTask>(`/api/tasks/${encodeURIComponent(taskId)}/skills`, {
+      method: "PUT",
+      body: JSON.stringify({ selected_skills })
+    }),
   deleteTask: (taskId: string) =>
     api<{ deleted: boolean; message: string }>(`/api/tasks/${encodeURIComponent(taskId)}`, { method: "DELETE" }),
   runTask: (taskId: string, prompt: string) =>

@@ -5,6 +5,7 @@ __pycache__/
 .eval_tmp/
 .run/
 .tools/
+.web-data/
 .memory/
 .env
 *.pyc
