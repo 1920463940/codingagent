@@ -3,6 +3,8 @@ __pycache__/
 .pytest_cache/
 .pytest-tmp/
 .eval_tmp/
+.run/
+.tools/
 .memory/
 .env
 *.pyc

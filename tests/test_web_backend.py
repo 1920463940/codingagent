@@ -112,7 +112,7 @@ def test_health_task_context_trace_changes_and_report(tmp_path):
     adapter, _llm, _tools = make_adapter(tmp_path, responses=[answer("final answer")])
     client = TestClient(create_app(adapter=adapter))
 
-    assert client.get("/api/health").json() == {"status": "ok", "version": "V1.10"}
+    assert client.get("/api/health").json() == {"status": "ok", "version": "V1.11"}
     assert client.get("/api/task").json()["status"] == "idle"
     assert client.post("/api/task", json={"prompt": "hello"}).status_code == 200
 
