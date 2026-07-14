@@ -161,7 +161,7 @@ def render_memory(items: list[str]) -> None:
 
 def render_trace(text: str) -> None:
     from rich.panel import Panel
-    console.print(Panel(text, title="Trace", border_style="dim", box=None))
+    console.print(Panel(text, title="Trace", border_style="dim"))
 
 
 def render_report(text: str) -> None:
@@ -171,4 +171,4 @@ def render_report(text: str) -> None:
 
 def render_changes(text: str) -> None:
     from rich.panel import Panel
-    console.print(Panel(text, title="Changes", border_style=WARNING, box=None))
+    console.print(Panel(text, title="Changes", border_style=WARNING))
