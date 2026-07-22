@@ -7,20 +7,31 @@ from typing import Any
 from rich.console import Console
 
 from cli.theme import (
-    SUCCESS, WARNING, SEPARATOR, TOOL_LABELS,
+    SUCCESS,
+    WARNING,
+    SEPARATOR,
+    TOOL_LABELS,
 )
 from cli.widgets import sep, rule, tools_table, kv_table
 from cli.panels import (
-    banner_panel, tool_call_panel, tool_call_bash,
-    approval_panel, summary_panel, status_bar,
-    user_message, final_answer, error_panel,
-    context_panel, memory_panel,
+    banner_panel,
+    tool_call_panel,
+    tool_call_bash,
+    approval_panel,
+    summary_panel,
+    status_bar,
+    user_message,
+    final_answer,
+    error_panel,
+    context_panel,
+    memory_panel,
 )
 
 console = Console()
 
 
 # ----------- single-key input -----------
+
 
 def getch() -> str:
     """Read a single character from stdin without waiting for Enter.
@@ -60,7 +71,10 @@ def prompt_yes_no() -> bool:
 
 # ----------- startup -----------
 
-def render_banner(model: str = "", workspace: str = "", memory: bool = True, approval: bool = True) -> None:
+
+def render_banner(
+    model: str = "", workspace: str = "", memory: bool = True, approval: bool = True
+) -> None:
     banner_panel(model=model, workspace=workspace, memory=memory, approval=approval)
 
 
@@ -92,6 +106,7 @@ def render_help() -> None:
 
 # ----------- agent turn -----------
 
+
 def render_user_input(text: str) -> None:
     user_message(text)
 
@@ -115,14 +130,16 @@ def render_tool_call(
             parts = result.split("\n", 2)
             for p in parts:
                 if p.startswith("stdout:"):
-                    stdout = p[len("stdout:"):].strip()
+                    stdout = p[len("stdout:") :].strip()
                 elif p.startswith("stderr:"):
-                    stderr = p[len("stderr:"):].strip()
+                    stderr = p[len("stderr:") :].strip()
             try:
                 exit_code = int(parts[0].replace("exit_code:", "").strip())
             except (ValueError, IndexError):
                 pass
-        tool_call_bash(tool_name, args, success, elapsed_ms, stdout=stdout, stderr=stderr, exit_code=exit_code)
+        tool_call_bash(
+            tool_name, args, success, elapsed_ms, stdout=stdout, stderr=stderr, exit_code=exit_code
+        )
     else:
         tool_call_panel(tool_name, args, success, elapsed_ms, output=result)
 
@@ -137,14 +154,25 @@ def render_final_answer(text: str) -> None:
     final_answer(text)
 
 
-def render_summary(answer: str, changed_files: list[str] = [],
-                   test_result: str = "", git_status: str = "") -> None:
-    summary_panel(answer, changed_files=changed_files, test_result=test_result, git_status=git_status)
+def render_summary(
+    answer: str, changed_files: list[str] = [], test_result: str = "", git_status: str = ""
+) -> None:
+    summary_panel(
+        answer, changed_files=changed_files, test_result=test_result, git_status=git_status
+    )
 
 
-def render_status(iteration: int, max_iter: int, total_tools: int,
-                  messages_count: int, context_pct: int = 0, model: str = "") -> None:
-    status_bar(iteration, max_iter, total_tools, messages_count, context_pct=context_pct, model=model)
+def render_status(
+    iteration: int,
+    max_iter: int,
+    total_tools: int,
+    messages_count: int,
+    context_pct: int = 0,
+    model: str = "",
+) -> None:
+    status_bar(
+        iteration, max_iter, total_tools, messages_count, context_pct=context_pct, model=model
+    )
 
 
 def render_error(title: str, detail: str) -> None:
@@ -161,14 +189,17 @@ def render_memory(items: list[str]) -> None:
 
 def render_trace(text: str) -> None:
     from rich.panel import Panel
+
     console.print(Panel(text, title="Trace", border_style="dim"))
 
 
 def render_report(text: str) -> None:
     from rich.markdown import Markdown
+
     console.print(Markdown(text))
 
 
 def render_changes(text: str) -> None:
     from rich.panel import Panel
+
     console.print(Panel(text, title="Changes", border_style=WARNING))

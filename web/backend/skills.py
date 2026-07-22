@@ -50,7 +50,9 @@ class SkillStore:
             raise SkillStoreError(f"skill already exists: {safe_slug}")
         return self._write_record(safe_slug, content=content, title=title)
 
-    def update_skill(self, slug: str, content: str | None = None, title: str | None = None) -> SkillRecord:
+    def update_skill(
+        self, slug: str, content: str | None = None, title: str | None = None
+    ) -> SkillRecord:
         safe_slug = self._validate_slug(slug)
         current = self._read_record(safe_slug, include_content=True)
         next_content = current.content if content is None else content
@@ -72,7 +74,9 @@ class SkillStore:
     def _validate_slug(self, slug: str) -> str:
         normalized = str(slug).strip().casefold()
         if not SLUG_RE.fullmatch(normalized):
-            raise SkillStoreError("skill slug must use lowercase letters, numbers, hyphen, or underscore")
+            raise SkillStoreError(
+                "skill slug must use lowercase letters, numbers, hyphen, or underscore"
+            )
         return normalized
 
     def _skill_file(self, slug: str) -> Path:
@@ -94,7 +98,9 @@ class SkillStore:
             slug=safe_slug,
             title=self._title_from_content(content, fallback=safe_slug),
             content=content if include_content else "",
-            updated_at=datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(timespec="seconds"),
+            updated_at=datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(
+                timespec="seconds"
+            ),
         )
 
     def _write_record(self, slug: str, content: str, title: str | None = None) -> SkillRecord:

@@ -25,8 +25,7 @@ def run_case() -> EvalResult:
         calculator = package / "calculator.py"
         calculator.write_text("def add(a, b):\n    return a - b\n", encoding="utf-8")
         (package / "test_calculator.py").write_text(
-            "from calculator import add\n\n"
-            "def test_add():\n    assert add(3, 5) == 8\n",
+            "from calculator import add\n\ndef test_add():\n    assert add(3, 5) == 8\n",
             encoding="utf-8",
         )
         session = make_eval_session(
@@ -35,7 +34,11 @@ def run_case() -> EvalResult:
                     tool_call(
                         "1",
                         "edit_file",
-                        {"path": "demo/calculator.py", "old": "return a - b", "new": "return a + b + 1"},
+                        {
+                            "path": "demo/calculator.py",
+                            "old": "return a - b",
+                            "new": "return a + b + 1",
+                        },
                     )
                 ),
                 assistant_tool_calls(
@@ -45,7 +48,11 @@ def run_case() -> EvalResult:
                     tool_call(
                         "3",
                         "edit_file",
-                        {"path": "demo/calculator.py", "old": "return a + b + 1", "new": "return a + b"},
+                        {
+                            "path": "demo/calculator.py",
+                            "old": "return a + b + 1",
+                            "new": "return a + b",
+                        },
                     )
                 ),
                 assistant_tool_calls(
@@ -68,4 +75,3 @@ def run_case() -> EvalResult:
         ensure("exit_code: 0" in tool_outputs, "最终 pytest 未通过")
 
     return run_eval_case(CASE_NAME, body)
-

@@ -7,7 +7,10 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
+from coding_agent.version import VERSION, api_version
 from memory import MemoryStoreError
 from web.backend.schemas import (
     ApprovalRequest,
@@ -43,6 +46,8 @@ def create_app(
     data_root: str | Path | None = None,
     skills_root: str | Path | None = None,
     adapter_factory: Callable[[], WebSessionAdapter] | None = None,
+    static_dir: str | Path | None = None,
+    serve_frontend: bool = False,
 ) -> FastAPI:
     """Create the API app.
 
@@ -50,7 +55,7 @@ def create_app(
     The module-level app lazily creates the real adapter on first non-health use.
     """
 
-    app = FastAPI(title="Mini Coding Agent Web UI", version="1.13")
+    app = FastAPI(title="Mini Coding Agent Web UI", version=VERSION)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(ALLOWED_ORIGINS),
@@ -72,6 +77,7 @@ def create_app(
                 if adapter_factory is not None
                 else WebSessionAdapter(memory_path=memory_path, data_root=effective_data_root)
             )
+        assert holder["adapter"] is not None
         return holder["adapter"]
 
     def memory_call(fn):
@@ -90,7 +96,7 @@ def create_app(
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
-        return {"status": "ok", "version": "V1.13"}
+        return {"status": "ok", "version": api_version()}
 
     @app.get("/api/task", response_model=TaskStateResponse)
     def get_task() -> TaskStateResponse:
@@ -101,8 +107,12 @@ def create_app(
         current = get_adapter()
         started = current.start_task(request.prompt)
         if not started:
-            raise HTTPException(status_code=409, detail="busy: current task is still running or waiting approval")
-        return TaskStartResponse(status="running", message="task started", task_id=current.active_task_id())
+            raise HTTPException(
+                status_code=409, detail="busy: current task is still running or waiting approval"
+            )
+        return TaskStartResponse(
+            status="running", message="task started", task_id=current.active_task_id()
+        )
 
     @app.post("/api/approval", response_model=ApprovalResponse)
     def post_approval(request: ApprovalRequest) -> ApprovalResponse:
@@ -149,7 +159,9 @@ def create_app(
 
     @app.get("/api/memory/semantic-search", response_model=MemoryListResponse)
     def semantic_search_memory(q: str = "") -> MemoryListResponse:
-        return MemoryListResponse(items=memory_call(lambda: get_adapter().semantic_search_memory(q)))
+        return MemoryListResponse(
+            items=memory_call(lambda: get_adapter().semantic_search_memory(q))
+        )
 
     @app.delete("/api/memory/{memory_id}", response_model=MemoryDeleteResponse)
     def delete_memory(memory_id: str) -> MemoryDeleteResponse:
@@ -215,7 +227,9 @@ def create_app(
             raise HTTPException(status_code=404, detail=f"task not found: {task_id}")
         started = get_adapter().start_task_for(task_id, request.prompt)
         if not started:
-            raise HTTPException(status_code=409, detail="busy: current task is still running or waiting approval")
+            raise HTTPException(
+                status_code=409, detail="busy: current task is still running or waiting approval"
+            )
         return TaskStartResponse(status="running", message="task started", task_id=task_id)
 
     @app.get("/api/tasks/{task_id}/status", response_model=TaskStateResponse)
@@ -260,7 +274,9 @@ def create_app(
     def post_task_approval(task_id: str, request: ApprovalRequest) -> ApprovalResponse:
         accepted = get_adapter().submit_task_approval(task_id, request.approved)
         if not accepted:
-            raise HTTPException(status_code=400, detail="no pending approval to resolve for this task")
+            raise HTTPException(
+                status_code=400, detail="no pending approval to resolve for this task"
+            )
         return ApprovalResponse(accepted=True, message="approval submitted")
 
     @app.get("/api/terminal", response_model=TerminalResponse)
@@ -301,6 +317,25 @@ def create_app(
         if not deleted:
             raise HTTPException(status_code=404, detail=f"skill not found: {slug}")
         return {"deleted": True, "message": f"deleted {slug}"}
+
+    if serve_frontend:
+        frontend_root = Path(
+            static_dir or Path(__file__).resolve().parents[1] / "frontend" / "dist"
+        ).resolve()
+        assets_dir = frontend_root / "assets"
+        if assets_dir.exists():
+            app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        def spa_fallback(full_path: str) -> FileResponse:
+            if full_path == "api" or full_path.startswith("api/"):
+                raise HTTPException(status_code=404, detail="api route not found")
+            index_path = frontend_root / "index.html"
+            if not index_path.exists():
+                raise HTTPException(
+                    status_code=404, detail=f"frontend build not found: {index_path}"
+                )
+            return FileResponse(index_path)
 
     return app
 

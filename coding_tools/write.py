@@ -14,4 +14,3 @@ def write_file(path: str, content: str) -> str:
         return f"已写入: {display_path(target)}"
     except Exception as exc:
         return f"错误: {exc}"
-

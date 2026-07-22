@@ -62,9 +62,7 @@ def _normalize_message(message: Any) -> dict[str, Any]:
     if normalized["role"] == "assistant":
         tool_calls = _value(message, "tool_calls", None) or []
         if tool_calls:
-            normalized["tool_calls"] = [
-                _normalize_tool_call(tool_call) for tool_call in tool_calls
-            ]
+            normalized["tool_calls"] = [_normalize_tool_call(tool_call) for tool_call in tool_calls]
 
     if normalized["role"] == "tool":
         normalized["tool_call_id"] = str(_value(message, "tool_call_id", "") or "")

@@ -36,18 +36,9 @@ def test_parse_command_supports_slash_commands_and_old_exit_aliases():
 
 
 def test_parse_command_preserves_memory_arguments_case_and_spaces():
-    assert (
-        main.parse_command(" /REMEMBER  Keep MyToken Case  ")
-        == "/remember  Keep MyToken Case"
-    )
-    assert (
-        main.parse_command("/SEARCH-MEMORY  Demo Keyword")
-        == "/search-memory  Demo Keyword"
-    )
-    assert (
-        main.parse_command("/SEMANTIC-MEMORY  加法函数问题")
-        == "/semantic-memory  加法函数问题"
-    )
+    assert main.parse_command(" /REMEMBER  Keep MyToken Case  ") == "/remember  Keep MyToken Case"
+    assert main.parse_command("/SEARCH-MEMORY  Demo Keyword") == "/search-memory  Demo Keyword"
+    assert main.parse_command("/SEMANTIC-MEMORY  加法函数问题") == "/semantic-memory  加法函数问题"
     assert main.split_command("/remember  Keep MyToken Case") == (
         "/remember",
         " Keep MyToken Case",
@@ -143,7 +134,9 @@ def test_forget_all_command_requires_confirmation():
         forget_all_memories=lambda: "cleared",
     )
 
-    assert main.forget_all_with_confirmation(session, confirm=lambda: False) == "已取消清空长期记忆。"
+    assert (
+        main.forget_all_with_confirmation(session, confirm=lambda: False) == "已取消清空长期记忆。"
+    )
     assert main.forget_all_with_confirmation(session, confirm=lambda: True) == "cleared"
 
 

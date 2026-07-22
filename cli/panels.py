@@ -10,8 +10,18 @@ from rich.text import Text
 from rich import box
 
 from cli.theme import (
-    SUCCESS, WARNING, ERROR, TOOL, HEADER, MUTED, DIM, BORDER, ACCENT,
-    SEPARATOR, SEPARATOR_DOUBLE, TOOL_LABELS,
+    SUCCESS,
+    WARNING,
+    ERROR,
+    TOOL,
+    HEADER,
+    MUTED,
+    DIM,
+    BORDER,
+    ACCENT,
+    SEPARATOR,
+    SEPARATOR_DOUBLE,
+    TOOL_LABELS,
 )
 from cli.widgets import code_block, time_label
 
@@ -22,7 +32,10 @@ APPROVED_TOOLS = frozenset({"write_file", "edit_file", "apply_patch"})
 
 # ----------- Banner -----------
 
-def banner_panel(model: str = "", workspace: str = "", memory: bool = True, approval: bool = True) -> None:
+
+def banner_panel(
+    model: str = "", workspace: str = "", memory: bool = True, approval: bool = True
+) -> None:
     """Render the startup banner."""
     from rich.columns import Columns
 
@@ -42,8 +55,9 @@ def banner_panel(model: str = "", workspace: str = "", memory: bool = True, appr
     header.append("CodingAgent CLI", style="bold bright_green")
     header.append("    v1.10", style=DIM)
 
-    commands = Text("  /help  /tools  /context  /memory  /changes  /trace  /rollback  /exit",
-                    style=DIM)
+    commands = Text(
+        "  /help  /tools  /context  /memory  /changes  /trace  /rollback  /exit", style=DIM
+    )
 
     inner = Table(show_header=False, box=None, padding=(0, 1))
     inner.add_column("", ratio=1)
@@ -60,7 +74,10 @@ def banner_panel(model: str = "", workspace: str = "", memory: bool = True, appr
 
 # ----------- Tool call panel -----------
 
-def tool_call_panel(tool_name: str, args: dict[str, Any], success: bool, elapsed_ms: float, output: str = "") -> None:
+
+def tool_call_panel(
+    tool_name: str, args: dict[str, Any], success: bool, elapsed_ms: float, output: str = ""
+) -> None:
     """Render a single tool invocation result."""
     label = TOOL_LABELS.get(tool_name, tool_name.upper())
     status_text = "PASS" if success else "FAIL"
@@ -89,12 +106,27 @@ def tool_call_panel(tool_name: str, args: dict[str, Any], success: bool, elapsed
         inner.append(summary, style=DIM)
 
     border = SUCCESS if success else ERROR
-    console.print(Panel(inner, title=f"  {label}  ", title_align="left",
-                        border_style=border, box=box.ROUNDED, padding=(0, 1)))
+    console.print(
+        Panel(
+            inner,
+            title=f"  {label}  ",
+            title_align="left",
+            border_style=border,
+            box=box.ROUNDED,
+            padding=(0, 1),
+        )
+    )
 
 
-def tool_call_bash(tool_name: str, args: dict[str, Any], success: bool, elapsed_ms: float,
-                   stdout: str = "", stderr: str = "", exit_code: int = 0) -> None:
+def tool_call_bash(
+    tool_name: str,
+    args: dict[str, Any],
+    success: bool,
+    elapsed_ms: float,
+    stdout: str = "",
+    stderr: str = "",
+    exit_code: int = 0,
+) -> None:
     """Render a bash tool invocation with stdout/stderr."""
     label = TOOL_LABELS.get(tool_name, tool_name.upper())
     status_text = "PASS" if success else "FAIL"
@@ -118,11 +150,20 @@ def tool_call_bash(tool_name: str, args: dict[str, Any], success: bool, elapsed_
         inner.append(f"\nstderr", style=f"bold {WARNING}")
         inner.append(f"\n{stderr.strip()[:500]}\n", style=DIM)
 
-    console.print(Panel(inner, title=f"  {label}  ", title_align="left",
-                        border_style=border, box=box.ROUNDED, padding=(0, 1)))
+    console.print(
+        Panel(
+            inner,
+            title=f"  {label}  ",
+            title_align="left",
+            border_style=border,
+            box=box.ROUNDED,
+            padding=(0, 1),
+        )
+    )
 
 
 # ----------- Approval panel -----------
+
 
 def approval_panel(tool_name: str, args: dict[str, Any]) -> None:
     """Render the approval request panel."""
@@ -155,11 +196,20 @@ def approval_panel(tool_name: str, args: dict[str, Any]) -> None:
 
     inner.append(f"\n[y] Approve   [n] Deny\n", style=f"bold {WARNING}")
 
-    console.print(Panel(inner, title="  Approval Required  ", title_align="left",
-                        border_style=WARNING, box=box.ROUNDED, padding=(0, 1)))
+    console.print(
+        Panel(
+            inner,
+            title="  Approval Required  ",
+            title_align="left",
+            border_style=WARNING,
+            box=box.ROUNDED,
+            padding=(0, 1),
+        )
+    )
 
 
 # ----------- Summary panel -----------
+
 
 def summary_panel(
     answer: str,
@@ -181,14 +231,29 @@ def summary_panel(
         inner.append(f"  {git_status}\n", style=DIM)
     inner.append(f"\n{answer}\n", style="white")
 
-    console.print(Panel(inner, title="  Summary  ", title_align="left",
-                        border_style=SUCCESS, box=box.ROUNDED, padding=(0, 1)))
+    console.print(
+        Panel(
+            inner,
+            title="  Summary  ",
+            title_align="left",
+            border_style=SUCCESS,
+            box=box.ROUNDED,
+            padding=(0, 1),
+        )
+    )
 
 
 # ----------- Status bar -----------
 
-def status_bar(iteration: int, max_iter: int, total_tools: int, messages_count: int,
-               context_pct: int = 0, model: str = "") -> None:
+
+def status_bar(
+    iteration: int,
+    max_iter: int,
+    total_tools: int,
+    messages_count: int,
+    context_pct: int = 0,
+    model: str = "",
+) -> None:
     """Render a compact status bar after each turn."""
     items: list[tuple[str, str]] = []
     if model:
@@ -208,26 +273,54 @@ def status_bar(iteration: int, max_iter: int, total_tools: int, messages_count: 
 
 # ----------- User message -----------
 
+
 def user_message(text: str) -> None:
-    console.print(Panel(Text(text, style="white"), title="You", title_align="left",
-                        border_style=MUTED, box=box.ROUNDED, padding=(0, 1)))
+    console.print(
+        Panel(
+            Text(text, style="white"),
+            title="You",
+            title_align="left",
+            border_style=MUTED,
+            box=box.ROUNDED,
+            padding=(0, 1),
+        )
+    )
 
 
 # ----------- Final answer -----------
 
+
 def final_answer(text: str) -> None:
-    console.print(Panel(Text(text, style="white"), title="Final Answer", title_align="left",
-                        border_style=SUCCESS, box=box.ROUNDED, padding=(0, 1)))
+    console.print(
+        Panel(
+            Text(text, style="white"),
+            title="Final Answer",
+            title_align="left",
+            border_style=SUCCESS,
+            box=box.ROUNDED,
+            padding=(0, 1),
+        )
+    )
 
 
 # ----------- Error panel -----------
 
+
 def error_panel(title: str, detail: str) -> None:
-    console.print(Panel(Text(detail, style="white"), title=f"  {title}  ", title_align="left",
-                        border_style=ERROR, box=box.ROUNDED, padding=(0, 1)))
+    console.print(
+        Panel(
+            Text(detail, style="white"),
+            title=f"  {title}  ",
+            title_align="left",
+            border_style=ERROR,
+            box=box.ROUNDED,
+            padding=(0, 1),
+        )
+    )
 
 
 # ----------- Context stats -----------
+
 
 def context_panel(token_count: int, max_tokens: int, message_count: int) -> None:
     pct = min(100, token_count * 100 // max(max_tokens, 1))
@@ -235,11 +328,20 @@ def context_panel(token_count: int, max_tokens: int, message_count: int) -> None
     inner.append(f"  Tokens:    {token_count} / {max_tokens}\n", style="white")
     inner.append(f"  Usage:     {pct}%\n", style=SUCCESS if pct < 85 else WARNING)
     inner.append(f"  Messages:  {message_count}\n", style=DIM)
-    console.print(Panel(inner, title="Context", title_align="left",
-                        border_style=MUTED, box=box.ROUNDED, padding=(0, 1)))
+    console.print(
+        Panel(
+            inner,
+            title="Context",
+            title_align="left",
+            border_style=MUTED,
+            box=box.ROUNDED,
+            padding=(0, 1),
+        )
+    )
 
 
 # ----------- Memory panel -----------
+
 
 def memory_panel(items: list[str]) -> None:
     if not items:
@@ -248,5 +350,13 @@ def memory_panel(items: list[str]) -> None:
     inner = Text()
     for i, item in enumerate(items[-10:], 1):
         inner.append(f"  {i}. {item}\n", style="white")
-    console.print(Panel(inner, title=f"Memory ({len(items)} items)", title_align="left",
-                        border_style=MUTED, box=box.ROUNDED, padding=(0, 1)))
+    console.print(
+        Panel(
+            inner,
+            title=f"Memory ({len(items)} items)",
+            title_align="left",
+            border_style=MUTED,
+            box=box.ROUNDED,
+            padding=(0, 1),
+        )
+    )

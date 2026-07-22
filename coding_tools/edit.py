@@ -23,4 +23,3 @@ def edit_file(path: str, old: str, new: str) -> str:
         return f"已修改: {display_path(target)}，替换 {count} 处"
     except Exception as exc:
         return f"错误: {exc}"
-

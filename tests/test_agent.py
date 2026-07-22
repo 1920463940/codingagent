@@ -36,7 +36,9 @@ class FakeTools:
 def test_agent_executes_tool_then_returns_answer():
     llm = FakeLLM(
         [
-            SimpleNamespace(content=None, tool_calls=[tool_call("1", "read_file", '{"path":"a.py"}')]),
+            SimpleNamespace(
+                content=None, tool_calls=[tool_call("1", "read_file", '{"path":"a.py"}')]
+            ),
             SimpleNamespace(content="完成", tool_calls=[]),
         ]
     )
@@ -64,7 +66,11 @@ def test_agent_reports_bad_json_to_model():
 
 
 def test_agent_iteration_limit():
-    repeating = [SimpleNamespace(content=None, tool_calls=[tool_call(str(i), "x", "{}")]) for i in range(2)]
-    assert Agent(FakeLLM(repeating), FakeTools(), "system").run("fix", max_iterations=2).startswith(
-        "达到最大迭代次数"
+    repeating = [
+        SimpleNamespace(content=None, tool_calls=[tool_call(str(i), "x", "{}")]) for i in range(2)
+    ]
+    assert (
+        Agent(FakeLLM(repeating), FakeTools(), "system")
+        .run("fix", max_iterations=2)
+        .startswith("达到最大迭代次数")
     )

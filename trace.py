@@ -79,9 +79,7 @@ class TaskTrace:
         status = "yes" if approved else "no"
         if reason:
             status = f"{status} ({summarize_text(reason, 80)})"
-        self.events.append(
-            TraceEvent(kind="approval", status=status, tool_name=tool_name)
-        )
+        self.events.append(TraceEvent(kind="approval", status=status, tool_name=tool_name))
 
     def record_tool_result(
         self,
@@ -131,7 +129,9 @@ class TaskTrace:
         if not self.events and not self.final_answer:
             return "当前会话还没有可生成报告的任务轨迹。"
 
-        tool_steps = [event for event in self.events if event.kind in {"tool_call", "tool_result", "approval"}]
+        tool_steps = [
+            event for event in self.events if event.kind in {"tool_call", "tool_result", "approval"}
+        ]
         test_events = [
             event
             for event in self.events

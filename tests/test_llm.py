@@ -78,4 +78,3 @@ def test_count_tokens_has_minimum():
     wrapper = LLMClient(client=object(), model="test-model")
     assert wrapper.count_tokens([]) == 1
     assert wrapper.count_tokens([{"content": "12345678"}]) == 2
-

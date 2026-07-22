@@ -10,7 +10,7 @@ from web.backend.schemas import TaskStateResponse, TerminalEntry, WorkspaceTask
 
 
 class WebSessionAdapter:
-    """Keep the V1.10/V1.11 API surface while using V1.13 conversations."""
+    """Keep the legacy API surface while using persistent conversations."""
 
     def __init__(
         self,

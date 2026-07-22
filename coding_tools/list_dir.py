@@ -21,4 +21,3 @@ def list_dir(path: str = ".") -> str:
         return "\n".join(entries)
     except Exception as exc:
         return f"错误: {exc}"
-

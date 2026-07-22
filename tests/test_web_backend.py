@@ -12,6 +12,7 @@ from agent import Agent
 from context import ContextManager
 from memory import VectorMemory
 from session import AgentSession
+from coding_agent.version import api_version
 from web.backend.app import create_app
 from web.backend.conversation_store import ConversationStore, ConversationStoreError
 from web.backend.web_session import WebSessionAdapter
@@ -137,7 +138,7 @@ def test_health_task_context_trace_changes_and_report(tmp_path):
     adapter, _llm, _tools = make_adapter(tmp_path, responses=[answer("final answer")])
     client = TestClient(create_app(adapter=adapter))
 
-    assert client.get("/api/health").json() == {"status": "ok", "version": "V1.13"}
+    assert client.get("/api/health").json() == {"status": "ok", "version": api_version()}
     assert client.get("/api/task").json()["status"] == "idle"
     assert client.post("/api/task", json={"prompt": "hello"}).status_code == 200
 
@@ -173,8 +174,16 @@ def test_memory_crud_keyword_and_semantic_search_use_tmp_path(tmp_path):
     assert (tmp_path / "memories.json").exists()
     assert not (tmp_path / ".memory").exists()
     assert client.get("/api/memory").json()["items"][0]["id"] == created["id"]
-    assert client.get("/api/memory/search", params={"q": "ADD"}).json()["items"][0]["id"] == created["id"]
-    assert client.get("/api/memory/semantic-search", params={"q": "addition bug"}).json()["items"][0]["id"] == created["id"]
+    assert (
+        client.get("/api/memory/search", params={"q": "ADD"}).json()["items"][0]["id"]
+        == created["id"]
+    )
+    assert (
+        client.get("/api/memory/semantic-search", params={"q": "addition bug"}).json()["items"][0][
+            "id"
+        ]
+        == created["id"]
+    )
     assert client.delete(f"/api/memory/{created['id']}").json()["deleted"] is True
     assert client.delete("/api/memory/missing").status_code == 404
 
@@ -238,9 +247,7 @@ def test_waiting_approval_blocks_write_until_yes(tmp_path):
     task = wait_for_status(client, "completed")
 
     assert task["final_answer"] == "saved"
-    assert tools.calls == [
-        ("write_file", {"path": "tests/web_tmp_write.txt", "content": "hello"})
-    ]
+    assert tools.calls == [("write_file", {"path": "tests/web_tmp_write.txt", "content": "hello"})]
     assert task["tool_outputs"][0]["tool_name"] == "write_file"
 
 
@@ -294,7 +301,9 @@ def test_task_history_terminal_and_task_scoped_snapshots(tmp_path):
     client = TestClient(create_app(adapter=adapter))
 
     first_id = client.get("/api/tasks").json()["active_task_id"]
-    assert client.post(f"/api/tasks/{first_id}/run", json={"prompt": "run tests"}).status_code == 200
+    assert (
+        client.post(f"/api/tasks/{first_id}/run", json={"prompt": "run tests"}).status_code == 200
+    )
     first_state = wait_for_status(client, "completed")
     assert first_state["id"] == first_id
     assert tools.calls[0][0] == "bash"
@@ -305,7 +314,9 @@ def test_task_history_terminal_and_task_scoped_snapshots(tmp_path):
 
     second = client.post("/api/tasks", json={"title": "second"}).json()
     second_id = second["id"]
-    assert client.post(f"/api/tasks/{second_id}/run", json={"prompt": "new task"}).status_code == 200
+    assert (
+        client.post(f"/api/tasks/{second_id}/run", json={"prompt": "new task"}).status_code == 200
+    )
     wait_for_status(client, "completed")
 
     first_trace = client.get(f"/api/tasks/{first_id}/trace").json()["text"]
@@ -350,7 +361,11 @@ def test_skills_crud_is_limited_to_skill_root(tmp_path):
 
     created = client.post(
         "/api/skills",
-        json={"slug": "demo-skill", "title": "Demo Skill", "content": "# Demo Skill\n\nUse concise edits."},
+        json={
+            "slug": "demo-skill",
+            "title": "Demo Skill",
+            "content": "# Demo Skill\n\nUse concise edits.",
+        },
     ).json()
     assert created["slug"] == "demo-skill"
     assert (skills_root / "demo-skill" / "SKILL.md").exists()
@@ -358,7 +373,9 @@ def test_skills_crud_is_limited_to_skill_root(tmp_path):
     listed = client.get("/api/skills", params={"q": "concise"}).json()["items"]
     assert [item["slug"] for item in listed] == ["demo-skill"]
 
-    updated = client.patch("/api/skills/demo-skill", json={"content": "# Demo Skill\n\nUpdated."}).json()
+    updated = client.patch(
+        "/api/skills/demo-skill", json={"content": "# Demo Skill\n\nUpdated."}
+    ).json()
     assert "Updated" in updated["content"]
 
     invalid = client.post("/api/skills", json={"slug": "../escape", "content": "bad"})
@@ -429,7 +446,10 @@ def test_conversation_state_recovers_after_backend_rebuild(tmp_path):
     rebuilt, _rebuilt_llm, _rebuilt_tools = make_history_adapter(tmp_path)
     rebuilt_client = TestClient(create_app(adapter=rebuilt))
 
-    assert rebuilt_client.post(f"/api/tasks/{task_id}/run", json={"prompt": "second"}).status_code == 200
+    assert (
+        rebuilt_client.post(f"/api/tasks/{task_id}/run", json={"prompt": "second"}).status_code
+        == 200
+    )
     restored = wait_for_status(rebuilt_client, "completed", task_id=task_id)
     assert restored["final_answer"] == "users=first|second"
 
@@ -456,19 +476,23 @@ def test_agent_session_export_restore_keeps_tool_chain_and_summary_once():
     ]
 
     state = session.export_state()
-    restored = AgentSession(Agent(FakeLLM([]), tools, "system"), context_manager=ContextManager(max_tokens=1000))
+    restored = AgentSession(
+        Agent(FakeLLM([]), tools, "system"), context_manager=ContextManager(max_tokens=1000)
+    )
     restored.restore_state(state)
     restored.restore_state(restored.export_state())
 
     prompt_system_messages = [
         item
         for item in restored.messages
-        if item.get("role") == "system" and not str(item.get("content", "")).startswith("History summary:")
+        if item.get("role") == "system"
+        and not str(item.get("content", "")).startswith("History summary:")
     ]
     summary_messages = [
         item
         for item in restored.messages
-        if item.get("role") == "system" and str(item.get("content", "")).startswith("History summary:")
+        if item.get("role") == "system"
+        and str(item.get("content", "")).startswith("History summary:")
     ]
 
     assert len(prompt_system_messages) == 1
@@ -486,9 +510,7 @@ def test_skills_trace_and_terminal_are_isolated_by_conversation(tmp_path):
         responses=[
             SimpleNamespace(
                 content=None,
-                tool_calls=[
-                    tool_call("1", "bash", '{"command":"python -m pytest tests -q"}')
-                ],
+                tool_calls=[tool_call("1", "bash", '{"command":"python -m pytest tests -q"}')],
             ),
             answer("first"),
             answer("second"),
@@ -574,7 +596,9 @@ def test_restart_marks_running_and_waiting_as_interrupted(tmp_path):
 
     assert client.get(f"/api/tasks/{running_id}/status").json()["status"] == "interrupted"
     assert client.get(f"/api/tasks/{waiting_id}/status").json()["status"] == "interrupted"
-    assert client.post(f"/api/tasks/{waiting_id}/approval", json={"approved": True}).status_code == 400
+    assert (
+        client.post(f"/api/tasks/{waiting_id}/approval", json={"approved": True}).status_code == 400
+    )
 
 
 def test_sensitive_values_are_not_persisted(tmp_path, monkeypatch):
@@ -590,7 +614,9 @@ def test_sensitive_values_are_not_persisted(tmp_path, monkeypatch):
     assert client.post(f"/api/tasks/{task_id}/run", json={"prompt": prompt}).status_code == 200
     wait_for_status(client, "completed", task_id=task_id)
 
-    payload = next((tmp_path / ".web-data" / "conversations").glob("*.json")).read_text(encoding="utf-8")
+    payload = next((tmp_path / ".web-data" / "conversations").glob("*.json")).read_text(
+        encoding="utf-8"
+    )
     assert "super-secret-123" not in payload
     assert "env-secret-token" not in payload
     assert "bearer-secret" not in payload
@@ -655,4 +681,29 @@ def test_legacy_snapshot_can_be_viewed_but_not_resumed(tmp_path):
     state = client.get(f"/api/tasks/{conversation_id}/status").json()
     assert state["legacy_snapshot"] is True
     assert state["display_messages"][0]["content"] == "old snapshot"
-    assert client.post(f"/api/tasks/{conversation_id}/run", json={"prompt": "continue"}).status_code == 409
+    assert (
+        client.post(f"/api/tasks/{conversation_id}/run", json={"prompt": "continue"}).status_code
+        == 409
+    )
+
+
+def test_production_static_frontend_routes_and_spa_fallback(tmp_path):
+    adapter, _llm, _tools = make_adapter(tmp_path)
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text('<!doctype html><div id="root">app</div>', encoding="utf-8")
+    (dist / "assets" / "app.js").write_text("console.log('ok')", encoding="utf-8")
+    client = TestClient(create_app(adapter=adapter, static_dir=dist, serve_frontend=True))
+
+    assert client.get("/").text.startswith("<!doctype html>")
+    assert client.get("/workspace/conversations/demo").text.startswith("<!doctype html>")
+    assert client.get("/assets/app.js").text == "console.log('ok')"
+
+    health = client.get("/api/health")
+    assert health.status_code == 200
+    assert health.headers["content-type"].startswith("application/json")
+    assert health.json()["version"] == api_version()
+
+    missing_api = client.get("/api/not-found")
+    assert missing_api.status_code == 404
+    assert not missing_api.text.startswith("<!doctype html>")

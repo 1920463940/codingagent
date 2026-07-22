@@ -44,7 +44,7 @@ def test_bash_allowlist(monkeypatch, tmp_path):
     (tmp_path / "ok.py").write_text("x = 1\n", encoding="utf-8")
     result = bash("python -m py_compile ok.py")
     assert "exit_code: 0" in result
-    assert "错误:" in bash("python -c \"print(1)\"")
+    assert "错误:" in bash('python -c "print(1)"')
     assert "错误:" in bash("python -m pytest tests | whoami")
     assert "错误:" in bash("python -m pytest tests && whoami")
     assert "错误:" in bash("python -m pytest $HOME")

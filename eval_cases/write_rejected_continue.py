@@ -39,4 +39,3 @@ def run_case() -> EvalResult:
         ensure(session.change_tracker.has_changes is False, "拒绝写入不应产生修改记录")
 
     return run_eval_case(CASE_NAME, body)
-

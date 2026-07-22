@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/frontend/package-lock.json
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: web/frontend
+      - name: Pytest
+        run: python -m pytest tests -v
+      - name: Offline evals
+        run: python scripts/run_evals.py
+      - name: Compile Python
+        run: python -m compileall -q .
+      - name: Ruff
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Mypy
+        run: mypy coding_agent web/backend main.py _env.py
+      - name: Frontend typecheck
+        run: npm run typecheck
+        working-directory: web/frontend
+      - name: Frontend build
+        run: npm run build
+        working-directory: web/frontend

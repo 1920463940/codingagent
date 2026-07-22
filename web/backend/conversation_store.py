@@ -158,7 +158,9 @@ class ConversationStore:
             self._read_json(path)
 
         payload = sanitize_for_persistence(self._normalize_record(record))
-        temp_path = (self.conversations_dir / f".{conversation_id}.{uuid.uuid4().hex}.tmp").resolve()
+        temp_path = (
+            self.conversations_dir / f".{conversation_id}.{uuid.uuid4().hex}.tmp"
+        ).resolve()
         try:
             temp_path.relative_to(self.conversations_dir)
         except ValueError as exc:

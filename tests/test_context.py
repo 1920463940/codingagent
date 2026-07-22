@@ -132,7 +132,10 @@ def test_recent_messages_are_preferred():
     messages = [
         {"role": "system", "content": "system"},
         {"role": "user", "content": "old message: " + " word ".join(str(i) for i in range(300))},
-        {"role": "assistant", "content": "old answer: " + " token ".join(str(i) for i in range(300))},
+        {
+            "role": "assistant",
+            "content": "old answer: " + " token ".join(str(i) for i in range(300)),
+        },
         {"role": "user", "content": "recent user"},
         {"role": "assistant", "content": "recent answer"},
         {"role": "user", "content": "latest"},
@@ -322,7 +325,9 @@ def test_no_summary_message_when_under_token_budget():
 
 
 def test_summary_does_not_include_full_patch_or_sensitive_content():
-    patch = "\n".join(f"+very long patch line {index} password=hidden-{index}" for index in range(80))
+    patch = "\n".join(
+        f"+very long patch line {index} password=hidden-{index}" for index in range(80)
+    )
     assistant = {
         "role": "assistant",
         "content": None,

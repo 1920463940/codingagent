@@ -21,7 +21,9 @@ class ScriptedLLM:
     def __init__(self):
         self.responses = iter(
             [
-                SimpleNamespace(tool_calls=[call("1", "list_dir", '{"path":"workspace_bug_demo"}')]),
+                SimpleNamespace(
+                    tool_calls=[call("1", "list_dir", '{"path":"workspace_bug_demo"}')]
+                ),
                 SimpleNamespace(
                     tool_calls=[
                         call(

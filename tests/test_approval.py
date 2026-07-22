@@ -133,14 +133,10 @@ def test_yes_executes_write_and_records_confirmation_in_session():
             answer("saved"),
         ]
     )
-    session = AgentSession(
-        Agent(llm, tools, "system", approval_callback=lambda name, args: True)
-    )
+    session = AgentSession(Agent(llm, tools, "system", approval_callback=lambda name, args: True))
 
     assert session.ask("write it") == "saved"
-    assert tools.calls == [
-        ("write_file", {"path": "a.py", "content": "print(1)"})
-    ]
+    assert tools.calls == [("write_file", {"path": "a.py", "content": "print(1)"})]
     tool_message = next(
         message
         for message in session.messages
@@ -165,9 +161,7 @@ def test_no_cancels_write_and_records_rejection_in_session():
             ),
         ]
     )
-    session = AgentSession(
-        Agent(llm, tools, "system", approval_callback=lambda name, args: False)
-    )
+    session = AgentSession(Agent(llm, tools, "system", approval_callback=lambda name, args: False))
 
     result = session.ask("edit it")
 

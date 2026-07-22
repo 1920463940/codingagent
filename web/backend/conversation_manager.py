@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import threading
 import uuid
-from typing import Any
+from typing import Any, Literal
 
 from agent import APPROVAL_REQUIRED_TOOLS
 from context import ContextManager
@@ -100,7 +100,8 @@ class ConversationManager:
         self._memory_path = Path(memory_path or ".memory/memories.json")
         self._memory: VectorMemory | None = (
             initial_session.long_term_memory
-            if initial_session is not None and getattr(initial_session, "long_term_memory", None) is not None
+            if initial_session is not None
+            and getattr(initial_session, "long_term_memory", None) is not None
             else None
         )
         self._session_factory = session_factory or self._build_default_session
@@ -137,7 +138,9 @@ class ConversationManager:
             if not self._records:
                 record = self._new_record_locked(title="New conversation")
                 if self._initial_session is not None:
-                    record["session_state"] = _export_session_state(self._initial_session, record["session_state"])
+                    record["session_state"] = _export_session_state(
+                        self._initial_session, record["session_state"]
+                    )
                     record["legacy_snapshot"] = False
                     self._sessions[record["id"]] = self._initial_session
                     self._initial_session_id = record["id"]
@@ -190,7 +193,9 @@ class ConversationManager:
 
         record = self._records[conversation_id]
         if record.get("legacy_snapshot") and not record.get("session_state"):
-            raise ConversationStoreError("legacy snapshot does not contain recoverable AgentSession state")
+            raise ConversationStoreError(
+                "legacy snapshot does not contain recoverable AgentSession state"
+            )
 
         session = self._session_factory()
         _restore_session_state(session, record.get("session_state"))
@@ -198,7 +203,9 @@ class ConversationManager:
         return session
 
     def _workspace_task_locked(self, record: dict[str, Any]) -> WorkspaceTask:
-        has_pending = self._pending_conversation_id == record["id"] and self._pending_approval is not None
+        has_pending = (
+            self._pending_conversation_id == record["id"] and self._pending_approval is not None
+        )
         return WorkspaceTask(
             id=record["id"],
             title=record.get("title") or "New conversation",
@@ -254,7 +261,9 @@ class ConversationManager:
 
     def _state_for_record_locked(self, record: dict[str, Any]) -> TaskStateResponse:
         conversation_id = record["id"]
-        pending = self._pending_approval if self._pending_conversation_id == conversation_id else None
+        pending = (
+            self._pending_approval if self._pending_conversation_id == conversation_id else None
+        )
         tool_outputs = (
             self._tool_output_summaries_locked(conversation_id)
             if record.get("status") in {"running", "waiting_approval"}
@@ -454,7 +463,7 @@ class ConversationManager:
         record: dict[str, Any],
         *,
         kind: str,
-        stream: str,
+        stream: Literal["stdout", "stderr", "system"],
         text: Any,
         tool_name: str | None = None,
         status: str | None = None,
@@ -476,9 +485,15 @@ class ConversationManager:
             return
         record["session_state"] = _export_session_state(session, record.get("session_state"))
         record["legacy_snapshot"] = False
-        record["trace_text"] = self._call_session_text(session, "describe_trace", "No task trace yet.")
-        record["report_text"] = self._call_session_text(session, "generate_report", "No task report yet.")
-        record["changes_text"] = self._call_session_text(session, "describe_changes", "No recent Agent changes.")
+        record["trace_text"] = self._call_session_text(
+            session, "describe_trace", "No task trace yet."
+        )
+        record["report_text"] = self._call_session_text(
+            session, "generate_report", "No task report yet."
+        )
+        record["changes_text"] = self._call_session_text(
+            session, "describe_changes", "No recent Agent changes."
+        )
         record["context_overview"] = self._call_session_text(
             session,
             "describe_context",
@@ -507,7 +522,9 @@ class ConversationManager:
         except Exception as exc:
             return f"{fallback}\n{type(exc).__name__}: {exc}"
 
-    def _terminal_entries_from_trace_locked(self, record: dict[str, Any], session: Any) -> list[TerminalEntry]:
+    def _terminal_entries_from_trace_locked(
+        self, record: dict[str, Any], session: Any
+    ) -> list[TerminalEntry]:
         entries = [
             entry
             for entry in self._terminal_entries_locked(record)
@@ -519,7 +536,9 @@ class ConversationManager:
         for index, event in enumerate(trace.events, start=1):
             if event.kind != "tool_result" or not event.result_summary:
                 continue
-            stream = "stderr" if event.status in {"failed", "pytest_failed", "canceled"} else "stdout"
+            stream: Literal["stdout", "stderr"] = (
+                "stderr" if event.status in {"failed", "pytest_failed", "canceled"} else "stdout"
+            )
             entries.append(
                 TerminalEntry(
                     id=f"term_{record['id']}_{index}",
@@ -619,7 +638,9 @@ class ConversationManager:
         return self._record_text(task_id, "report_text", "No task report yet.", "generate_report")
 
     def describe_context(self, task_id: str | None = None) -> str:
-        return self._record_text(task_id, "context_overview", "Agent session has not started yet.", "describe_context")
+        return self._record_text(
+            task_id, "context_overview", "Agent session has not started yet.", "describe_context"
+        )
 
     def describe_context_detail(self, task_id: str | None = None) -> str:
         return self._record_text(
@@ -630,9 +651,13 @@ class ConversationManager:
         )
 
     def describe_changes(self, task_id: str | None = None) -> str:
-        return self._record_text(task_id, "changes_text", "No recent Agent changes.", "describe_changes")
+        return self._record_text(
+            task_id, "changes_text", "No recent Agent changes.", "describe_changes"
+        )
 
-    def _record_text(self, task_id: str | None, field_name: str, fallback: str, live_method: str) -> str:
+    def _record_text(
+        self, task_id: str | None, field_name: str, fallback: str, live_method: str
+    ) -> str:
         with self._condition:
             conversation_id = task_id or self._active_conversation_id
             record = self._records.get(conversation_id or "")
@@ -661,10 +686,14 @@ class ConversationManager:
         with self._condition:
             record = self._records.get(conversation_id or "")
             if record is not None:
-                record["changes_text"] = self._call_session_text(session, "describe_changes", "No recent Agent changes.")
+                record["changes_text"] = self._call_session_text(
+                    session, "describe_changes", "No recent Agent changes."
+                )
                 tracker = getattr(session, "change_tracker", None)
                 record["has_changes"] = bool(getattr(tracker, "last_changes", ()))
-                self._append_terminal_locked(record, kind="rollback", stream="system", text=text, status="ok")
+                self._append_terminal_locked(
+                    record, kind="rollback", stream="system", text=text, status="ok"
+                )
                 record["updated_at"] = _utc_now()
                 self._save_record_locked(record)
         return text

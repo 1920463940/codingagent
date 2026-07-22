@@ -59,7 +59,9 @@ def apply_patch(path: str, patch: str) -> str:
         target.write_text("".join(new_lines), encoding="utf-8")
         added = sum(hunk.added for hunk in hunks)
         removed = sum(hunk.removed for hunk in hunks)
-        return f"已应用补丁: {relative_path}，hunks={len(hunks)}，新增 {added} 行，删除 {removed} 行"
+        return (
+            f"已应用补丁: {relative_path}，hunks={len(hunks)}，新增 {added} 行，删除 {removed} 行"
+        )
     except UnicodeDecodeError:
         return "错误: 文件不是有效 UTF-8 文本"
     except Exception as exc:
@@ -84,8 +86,7 @@ def _validate_patch_targets(patch: str, target) -> None:
         return
 
     resolved_headers = {
-        resolve_workspace_path(header_path, allow_root=False)
-        for header_path in header_paths
+        resolve_workspace_path(header_path, allow_root=False) for header_path in header_paths
     }
     if len(resolved_headers) != 1 or next(iter(resolved_headers)) != target:
         expected = target.relative_to(workspace_root()).as_posix()

@@ -27,8 +27,12 @@ def run_case() -> EvalResult:
         good_patch = make_patch("example.py", "-value = 1\n", "+value = 2\n")
         session = make_eval_session(
             [
-                assistant_tool_calls(tool_call("1", "apply_patch", {"path": "example.py", "patch": bad_patch})),
-                assistant_tool_calls(tool_call("2", "apply_patch", {"path": "example.py", "patch": good_patch})),
+                assistant_tool_calls(
+                    tool_call("1", "apply_patch", {"path": "example.py", "patch": bad_patch})
+                ),
+                assistant_tool_calls(
+                    tool_call("2", "apply_patch", {"path": "example.py", "patch": good_patch})
+                ),
                 assistant_answer("补丁失败后已恢复并完成修改。"),
             ]
         )
@@ -43,4 +47,3 @@ def run_case() -> EvalResult:
         ensure("完成修改" in result, "最终回答未完成")
 
     return run_eval_case(CASE_NAME, body)
-

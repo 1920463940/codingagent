@@ -11,14 +11,25 @@ from rich.table import Table
 from rich.text import Text
 
 from cli.theme import (
-    SUCCESS, WARNING, ERROR, TOOL, MUTED, DIM, BORDER, ACCENT,
-    SEPARATOR, SEPARATOR_DOUBLE, TOOL_LABELS, TOOL_DESCRIPTIONS,
+    SUCCESS,
+    WARNING,
+    ERROR,
+    TOOL,
+    MUTED,
+    DIM,
+    BORDER,
+    ACCENT,
+    SEPARATOR,
+    SEPARATOR_DOUBLE,
+    TOOL_LABELS,
+    TOOL_DESCRIPTIONS,
 )
 
 console = Console()
 
 
 # ----------- separators -----------
+
 
 def rule(text: str = "", style: str = BORDER) -> Rule:
     return Rule(text, style=style)
@@ -34,15 +45,19 @@ def double_sep(style: str = BORDER) -> None:
 
 # ----------- code blocks -----------
 
+
 def code_block(content: str, language: str = "text") -> None:
     """Display a syntax-highlighted code block."""
     if not content.strip():
         console.print(Panel("(empty)", title="stdout", border_style=MUTED))
         return
-    console.print(Syntax(content, language, theme="monokai", line_numbers=False,
-                         background_color="default"))
+    console.print(
+        Syntax(content, language, theme="monokai", line_numbers=False, background_color="default")
+    )
+
 
 # ----------- status labels -----------
+
 
 def status_icon(success: bool) -> Text:
     """Return a coloured status indicator."""
@@ -60,6 +75,7 @@ def time_label(elapsed_ms: float) -> Text:
 
 # ----------- tool list table -----------
 
+
 def tools_table() -> Table:
     """Render the available tools as a compact table."""
     t = Table(show_header=True, header_style=f"bold {TOOL}", box=None, padding=(0, 1))
@@ -75,9 +91,12 @@ def tools_table() -> Table:
 
 # ----------- key-value grid -----------
 
+
 def kv_table(rows: list[tuple[str, str]], title: str = "", border_style: str = MUTED) -> None:
     """Render a compact key-value table."""
-    t = Table(title=title, show_header=False, box=None, padding=(0, 1), title_style=f"bold {border_style}")
+    t = Table(
+        title=title, show_header=False, box=None, padding=(0, 1), title_style=f"bold {border_style}"
+    )
     t.add_column("", style=ACCENT, width=14, justify="right")
     t.add_column("", style="white")
     for k, v in rows:
@@ -87,8 +106,10 @@ def kv_table(rows: list[tuple[str, str]], title: str = "", border_style: str = M
 
 # ----------- timing -----------
 
+
 class Stopwatch:
     """Simple context-manager stopwatch for tool execution timing."""
+
     def __init__(self):
         self.start: float = 0.0
         self.elapsed: float = 0.0

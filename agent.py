@@ -12,8 +12,7 @@ from trace import TaskTrace
 ApprovalCallback = Callable[[str, dict[str, Any]], bool]
 APPROVAL_REQUIRED_TOOLS = frozenset({"write_file", "edit_file", "apply_patch"})
 PYTEST_FAILURE_HINT = (
-    "提示: pytest 未通过。你可以继续修复，或使用 /changes 查看最近修改、"
-    "使用 /rollback 手动回滚。"
+    "提示: pytest 未通过。你可以继续修复，或使用 /changes 查看最近修改、使用 /rollback 手动回滚。"
 )
 
 
@@ -208,4 +207,3 @@ class Agent:
             {"role": "user", "content": user_message},
         ]
         return self.run_messages(messages, max_iterations=max_iterations)
-

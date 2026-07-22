@@ -17,19 +17,61 @@ main:
     - docker:
         image: docker.cnb.cool/examples/language/python-3
       stages:
-        - name: install dependencies
+        - name: install python dependencies
           script:
             - python -m venv .venv
             - .venv/bin/python -m pip install -r requirements.txt
-        - name: run unit tests
+        - name: install frontend dependencies
+          script:
+            - bash -lc 'source ./start.sh; ensure_node; cd web/frontend; npm ci'
+        - name: unit tests
           script:
             - .venv/bin/python -m pytest tests -v
-        - name: run offline evals
+        - name: offline evals
           script:
             - .venv/bin/python scripts/run_evals.py
-        - name: py compile project
+        - name: compile python
           script:
-            - .venv/bin/python -m py_compile llm.py tools.py agent.py context.py memory.py main.py session.py changes.py trace.py coding_tools/git_tools.py coding_tools/patch_tools.py
-        - name: py compile eval runner
+            - .venv/bin/python -m compileall -q .
+        - name: ruff check
           script:
-            - .venv/bin/python -m py_compile scripts/run_evals.py
+            - .venv/bin/ruff check .
+            - .venv/bin/ruff format --check .
+        - name: mypy
+          script:
+            - .venv/bin/mypy coding_agent web/backend main.py _env.py
+        - name: frontend checks
+          script:
+            - bash -lc 'source ./start.sh; ensure_node; cd web/frontend; npm run typecheck'
+            - bash -lc 'source ./start.sh; ensure_node; cd web/frontend; npm run build'
+  pull_request:
+    - docker:
+        image: docker.cnb.cool/examples/language/python-3
+      stages:
+        - name: install python dependencies
+          script:
+            - python -m venv .venv
+            - .venv/bin/python -m pip install -r requirements.txt
+        - name: install frontend dependencies
+          script:
+            - bash -lc 'source ./start.sh; ensure_node; cd web/frontend; npm ci'
+        - name: unit tests
+          script:
+            - .venv/bin/python -m pytest tests -v
+        - name: offline evals
+          script:
+            - .venv/bin/python scripts/run_evals.py
+        - name: compile python
+          script:
+            - .venv/bin/python -m compileall -q .
+        - name: ruff check
+          script:
+            - .venv/bin/ruff check .
+            - .venv/bin/ruff format --check .
+        - name: mypy
+          script:
+            - .venv/bin/mypy coding_agent web/backend main.py _env.py
+        - name: frontend checks
+          script:
+            - bash -lc 'source ./start.sh; ensure_node; cd web/frontend; npm run typecheck'
+            - bash -lc 'source ./start.sh; ensure_node; cd web/frontend; npm run build'

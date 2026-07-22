@@ -21,4 +21,3 @@ def read_file(path: str, max_chars: int = 12000) -> str:
         return content
     except Exception as exc:
         return f"错误: {exc}"
-

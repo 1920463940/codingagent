@@ -122,9 +122,7 @@ def _assistant_tool_call_ids(message: Any) -> list[str]:
     call_ids: list[str] = []
     for tool_call in _assistant_tool_calls(message):
         call_id = (
-            tool_call.get("id")
-            if isinstance(tool_call, dict)
-            else getattr(tool_call, "id", None)
+            tool_call.get("id") if isinstance(tool_call, dict) else getattr(tool_call, "id", None)
         )
         call_ids.append(call_id or "")
     return call_ids
@@ -231,7 +229,11 @@ def _summarize_history(groups: list[list[Any]]) -> dict[str, str] | None:
                 ):
                     _append_unique(approvals, "write tool rejected or canceled")
                 if "pytest" in lowered or "exit_code:" in lowered:
-                    status = "tests passed" if "exit_code: 0" in lowered else "tests failed or need more fixes"
+                    status = (
+                        "tests passed"
+                        if "exit_code: 0" in lowered
+                        else "tests failed or need more fixes"
+                    )
                     _append_unique(tests, status)
 
     sections: list[str] = []
@@ -277,10 +279,7 @@ def _message_groups(messages: list[Any]) -> list[list[Any]]:
 
         tool_results: list[Any] = []
         next_index = index + 1
-        while (
-            next_index < len(messages)
-            and _message_role(messages[next_index]) == "tool"
-        ):
+        while next_index < len(messages) and _message_role(messages[next_index]) == "tool":
             tool_results.append(messages[next_index])
             next_index += 1
 
@@ -317,10 +316,7 @@ def _count_invalid_tool_call_groups(messages: list[Any]) -> int:
 
         tool_results: list[Any] = []
         next_index = index + 1
-        while (
-            next_index < len(messages)
-            and _message_role(messages[next_index]) == "tool"
-        ):
+        while next_index < len(messages) and _message_role(messages[next_index]) == "tool":
             tool_results.append(messages[next_index])
             next_index += 1
 
@@ -337,9 +333,12 @@ def _count_invalid_tool_call_groups(messages: list[Any]) -> int:
 
 
 def _tool_call_chain_is_complete(messages: list[Any]) -> bool:
-    return _count_invalid_tool_call_groups(
-        [message for message in messages if not _is_summary_message(message)]
-    ) == 0
+    return (
+        _count_invalid_tool_call_groups(
+            [message for message in messages if not _is_summary_message(message)]
+        )
+        == 0
+    )
 
 
 def _get_encoding(encoding_name: str = DEFAULT_ENCODING) -> Any | None:
@@ -450,9 +449,7 @@ class ContextManager:
     ) -> None:
         before_ids = {id(message) for message in before_messages}
         after_ids = {id(message) for message in after_messages}
-        retained_original_count = sum(
-            1 for message in after_messages if id(message) in before_ids
-        )
+        retained_original_count = sum(1 for message in after_messages if id(message) in before_ids)
         dropped_message_count = max(0, len(before_messages) - retained_original_count)
         if dropped_message_count == 0:
             self.last_compression = None
@@ -465,8 +462,7 @@ class ContextManager:
         dropped_tool_call_groups = _count_invalid_tool_call_groups(source_messages)
         for group in valid_groups:
             has_tool_call = any(
-                _message_role(message) == "assistant"
-                and bool(_assistant_tool_call_ids(message))
+                _message_role(message) == "assistant" and bool(_assistant_tool_call_ids(message))
                 for message in group
             )
             if has_tool_call and not all(id(message) in after_ids for message in group):
@@ -529,9 +525,7 @@ class ContextManager:
             summary: dict[str, str] | None = None,
         ) -> list[Any]:
             selected = [
-                message
-                for group in reversed(candidate_groups_reversed)
-                for message in group
+                message for group in reversed(candidate_groups_reversed) for message in group
             ]
             if summary is not None:
                 selected = [summary, *selected]
@@ -551,9 +545,7 @@ class ContextManager:
             selected_reversed = candidate_reversed
             selected_ids.add(id(group))
 
-        omitted_groups = [
-            group for group in groups if id(group) not in selected_ids
-        ]
+        omitted_groups = [group for group in groups if id(group) not in selected_ids]
         selected = build(selected_reversed)
         if not omitted_groups:
             return finalize(selected)

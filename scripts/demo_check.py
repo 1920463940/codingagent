@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 from collections.abc import Sequence
+from pathlib import Path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -33,14 +33,14 @@ def check_project(root: Path = PROJECT_ROOT) -> list[str]:
     errors: list[str] = []
     for relative_path in REQUIRED_FILES:
         if not (root / relative_path).exists():
-            errors.append(f"缺少必要文件或目录: {relative_path}")
+            errors.append(f"missing required demo file or directory: {relative_path}")
 
     readme = root / "README.md"
     if readme.exists():
         content = readme.read_text(encoding="utf-8", errors="replace")
         for marker in README_MARKERS:
             if marker not in content:
-                errors.append(f"README.md 缺少演示说明标记: {marker}")
+                errors.append(f"README.md is missing demo marker: {marker}")
     return errors
 
 
@@ -49,7 +49,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--root",
         default=str(PROJECT_ROOT),
-        help="项目根目录，默认使用脚本所在仓库根目录。",
+        help="project root, defaults to the repository containing this script",
     )
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
@@ -65,4 +65,3 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

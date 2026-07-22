@@ -39,18 +39,28 @@ def run_case() -> EvalResult:
             [
                 assistant_tool_calls(tool_call("1", "list_dir", {"path": demo})),
                 assistant_tool_calls(
-                    tool_call("2", "read_file", {"path": f"{demo}/calculator.py", "max_chars": 12000}),
-                    tool_call("3", "read_file", {"path": f"{demo}/test_calculator.py", "max_chars": 12000}),
+                    tool_call(
+                        "2", "read_file", {"path": f"{demo}/calculator.py", "max_chars": 12000}
+                    ),
+                    tool_call(
+                        "3", "read_file", {"path": f"{demo}/test_calculator.py", "max_chars": 12000}
+                    ),
                 ),
                 assistant_tool_calls(
                     tool_call(
                         "4",
                         "edit_file",
-                        {"path": f"{demo}/calculator.py", "old": "return a - b", "new": "return a + b"},
+                        {
+                            "path": f"{demo}/calculator.py",
+                            "old": "return a - b",
+                            "new": "return a + b",
+                        },
                     )
                 ),
                 assistant_tool_calls(
-                    tool_call("5", "bash", {"command": f"python -m pytest {demo} -q", "timeout": 20})
+                    tool_call(
+                        "5", "bash", {"command": f"python -m pytest {demo} -q", "timeout": 20}
+                    )
                 ),
                 assistant_answer("已修复 add，并通过测试。"),
             ]
@@ -65,4 +75,3 @@ def run_case() -> EvalResult:
         ensure("## 执行过程" in session.generate_report(), "report 未生成执行过程")
 
     return run_eval_case(CASE_NAME, body)
-

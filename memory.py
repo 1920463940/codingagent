@@ -108,14 +108,10 @@ SENSITIVE_KEYS = (
 
 _SENSITIVE_KEY_PATTERN = "|".join(re.escape(key) for key in SENSITIVE_KEYS)
 _QUOTED_SENSITIVE_RE = re.compile(
-    r"(?i)([\"']?\b(?:"
-    + _SENSITIVE_KEY_PATTERN
-    + r")\b[\"']?\s*[:=]\s*)([\"'])(.*?)(\2)"
+    r"(?i)([\"']?\b(?:" + _SENSITIVE_KEY_PATTERN + r")\b[\"']?\s*[:=]\s*)([\"'])(.*?)(\2)"
 )
 _UNQUOTED_SENSITIVE_RE = re.compile(
-    r"(?i)([\"']?\b(?:"
-    + _SENSITIVE_KEY_PATTERN
-    + r")\b[\"']?\s*[:=]\s*)([^\s,;}]+)"
+    r"(?i)([\"']?\b(?:" + _SENSITIVE_KEY_PATTERN + r")\b[\"']?\s*[:=]\s*)([^\s,;}]+)"
 )
 
 
@@ -226,9 +222,7 @@ class LongTermMemory:
             raise MemoryStoreError(f"长期记忆 JSON 格式错误: {self.path} 应为列表")
         for index, item in enumerate(data):
             if not isinstance(item, dict):
-                raise MemoryStoreError(
-                    f"长期记忆 JSON 格式错误: 第 {index + 1} 条记录不是对象"
-                )
+                raise MemoryStoreError(f"长期记忆 JSON 格式错误: 第 {index + 1} 条记录不是对象")
         return data
 
     def _save(self, records: list[dict[str, Any]]) -> None:

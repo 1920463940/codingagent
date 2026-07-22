@@ -42,4 +42,3 @@ def test_readme_contains_demo_flow_section():
     assert "docs/demo-script.md" in readme
     assert "python scripts/demo_check.py" in readme
     assert "python scripts/run_evals.py" in readme
-

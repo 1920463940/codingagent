@@ -25,9 +25,7 @@ class LLMClient:
             model=self.model,
         )
 
-    def chat_stream(
-        self, messages: list[Any], tools: list[dict[str, Any]] | None = None
-    ) -> Any:
+    def chat_stream(self, messages: list[Any], tools: list[dict[str, Any]] | None = None) -> Any:
         return _env.chat_stream(
             messages,
             tools=tools,
