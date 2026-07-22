@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from coding_agent.database.health import check_database_health
 from coding_agent.version import VERSION, api_version
 from memory import MemoryStoreError
 from web.backend.schemas import (
@@ -48,6 +49,7 @@ def create_app(
     adapter_factory: Callable[[], WebSessionAdapter] | None = None,
     static_dir: str | Path | None = None,
     serve_frontend: bool = False,
+    database_health_checker: Callable[[], dict] | None = None,
 ) -> FastAPI:
     """Create the API app.
 
@@ -66,6 +68,7 @@ def create_app(
 
     holder: dict[str, WebSessionAdapter | None] = {"adapter": adapter}
     skill_store = SkillStore(skills_root or ".agents/skills")
+    db_health = database_health_checker or check_database_health
 
     def get_adapter() -> WebSessionAdapter:
         if holder["adapter"] is None:
@@ -95,8 +98,10 @@ def create_app(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.get("/api/health")
-    def health() -> dict[str, str]:
-        return {"status": "ok", "version": api_version()}
+    def health() -> dict:
+        database = db_health()
+        status = "ok" if database.get("status") == "healthy" else "degraded"
+        return {"status": status, "version": api_version(), "database": database}
 
     @app.get("/api/task", response_model=TaskStateResponse)
     def get_task() -> TaskStateResponse:

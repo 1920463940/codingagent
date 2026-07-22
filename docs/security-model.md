@@ -39,10 +39,16 @@ The project redacts common sensitive values before persistence:
 
 Secrets must not be included in Trace, Report, persisted conversation JSON or API responses.
 
-## Known Non-Goals For V1.14.0
+## Database Security
+
+V1.15.0-A uses MySQL only as local infrastructure. Database credentials are read from environment variables and database URLs are redacted before display. `/api/health` returns structured status and error codes, not full connection URLs or stack traces.
+
+The Docker Compose MySQL service binds to `127.0.0.1:3306` for local development. Do not expose that port directly to the public internet. Schema changes are applied manually with Alembic; application startup does not automatically create tables or modify production databases.
+
+## Known Non-Goals For V1.15.0-A
 
 - SSE or WebSocket streaming
 - login or multi-user authorization
-- SQLite or external database
+- JSON conversation migration to MySQL
 - Docker or OS sandbox
 - hosted SaaS deployment model

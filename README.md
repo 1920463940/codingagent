@@ -1,6 +1,6 @@
 # codingAgent
 
-当前产品版本：**V1.14.0**。
+当前产品版本：**V1.15.0**。
 
 codingAgent 是一个本地单用户 Coding Agent。它包含 Rich CLI、Solo 一次性任务模式，以及 Codex-like Web Workspace。Web Workspace 支持可恢复的多对话、Skills、Trace、Changes、Context、Memory 和只读 Terminal。当前实现仍使用 HTTP 轮询，不支持 SSE 或 WebSocket；也不是公网多用户 SaaS。
 
@@ -11,6 +11,7 @@ codingAgent 是一个本地单用户 Coding Agent。它包含 Rich CLI、Solo �
 - Web 端保留写入确认：`write_file`、`edit_file`、`apply_patch` 只能通过 Agent approval callback 继续，不允许前端直接绕过。
 - 全局仍是单任务串行：一个对话运行或等待确认时，其他对话可以查看，但不能并行运行 Agent。
 - Memory 面板只做手动增删查，不会自动注入 Agent prompt。
+- V1.15.0-A 已建立 MySQL 基础设施，但当前 Conversation 业务仍由 `.web-data` JSON Store 提供。
 - 仓库不会自动 commit、tag、push 或发布 Release。
 
 ## 功能版本
@@ -22,6 +23,7 @@ codingAgent 是一个本地单用户 Coding Agent。它包含 Rich CLI、Solo �
 | V1.12 | Codex-like Agent Workspace：更完整的三栏工作台、任务列表、Inspector tabs、Skills 管理和只读 Terminal 体验 |
 | V1.13 | 可恢复多对话：每个对话独立 `AgentSession`、Trace、Changes、Report、Terminal、Skills 和持久化恢复 |
 | V1.14.0 | 产品化基线：统一版本/配置、生产 Web 启动、静态前端托管、CI/质量工具、文档和仓库治理文件 |
+| V1.15.0-A | MySQL 数据库基础设施：SQLAlchemy 2.x ORM、Alembic migration、Docker Compose、数据库健康检查和 CI 集成 |
 
 ## 快速启动
 
@@ -87,6 +89,12 @@ coding-agent web --workspace .
 - `HOST`
 - `PORT`
 - `LOG_LEVEL`
+- `DATABASE_URL`
+- `DATABASE_POOL_SIZE`
+- `DATABASE_MAX_OVERFLOW`
+- `DATABASE_POOL_RECYCLE`
+- `DATABASE_ECHO`
+- `DATABASE_CONNECT_TIMEOUT`
 
 也兼容 CNB：
 
@@ -100,6 +108,36 @@ coding-agent web --workspace .
 2. `CNB_API_ENDPOINT` + `CNB_REPO_SLUG` + `CNB_TOKEN`
 
 API Key、CNB Token、Authorization、Cookie 等敏感值不得进入日志、Trace、Report、持久化对话或 API 响应。
+
+数据库 URL 中的密码在配置脱敏输出、健康检查和错误响应中显示为 `***`。数据库密码必须通过环境变量配置，MySQL 端口不应直接暴露到公网。
+
+## MySQL 开发数据库
+
+V1.15.0-A 只建立 MySQL 基础设施，尚未迁移 JSON Conversation 数据。启动本地开发数据库并应用迁移：
+
+```bash
+docker compose up -d mysql
+alembic upgrade head
+coding-agent web --workspace .
+```
+
+常用数据库命令：
+
+```bash
+docker compose ps
+docker compose logs mysql
+alembic current
+alembic history
+alembic downgrade -1
+docker compose down
+```
+
+当前状态：
+
+- Conversation、消息上下文、Trace、Changes、Report、Terminal 和 Skills 仍保存在 `.web-data/conversations/<uuid>.json`。
+- JSON 数据尚未迁移到 MySQL。
+- MySQL 尚未成为业务唯一数据源。
+- V1.15.0-B 计划迁移 Conversation 和 Message。
 
 ## Web Workspace
 
@@ -151,14 +189,24 @@ Web Workspace 的左侧是真实对话列表。每个对话都有独立：
 ```bash
 python -m pytest tests -v
 python scripts/run_evals.py
-python -m compileall -q .
+python -m compileall -q coding_agent cli coding_tools web/backend scripts alembic agent.py changes.py context.py llm.py main.py memory.py prompts.py session.py tools.py trace.py _env.py
 ruff check .
 ruff format --check .
 mypy coding_agent web/backend main.py _env.py
+alembic upgrade head
+alembic current
 cd web/frontend
 npm ci
 npm run typecheck
 npm run build
+```
+
+MySQL 集成测试需要测试 `DATABASE_URL`：
+
+```bash
+pytest -m mysql -v
+alembic downgrade -1
+alembic upgrade head
 ```
 
 CI 不依赖真实 API Key，离线 eval 使用 fake/scripted LLM。
