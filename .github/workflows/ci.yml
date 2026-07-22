@@ -27,7 +27,7 @@ jobs:
       - name: Offline evals
         run: python scripts/run_evals.py
       - name: Compile Python
-        run: python -m compileall -q .
+        run: python -m compileall -q coding_agent cli coding_tools web/backend scripts agent.py changes.py context.py llm.py main.py memory.py prompts.py session.py tools.py trace.py _env.py
       - name: Ruff
         run: |
           ruff check .

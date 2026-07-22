@@ -32,7 +32,7 @@ main:
             - .venv/bin/python scripts/run_evals.py
         - name: compile python
           script:
-            - .venv/bin/python -m compileall -q .
+            - .venv/bin/python -m compileall -q coding_agent cli coding_tools web/backend scripts agent.py changes.py context.py llm.py main.py memory.py prompts.py session.py tools.py trace.py _env.py
         - name: ruff check
           script:
             - .venv/bin/ruff check .
@@ -63,7 +63,7 @@ main:
             - .venv/bin/python scripts/run_evals.py
         - name: compile python
           script:
-            - .venv/bin/python -m compileall -q .
+            - .venv/bin/python -m compileall -q coding_agent cli coding_tools web/backend scripts agent.py changes.py context.py llm.py main.py memory.py prompts.py session.py tools.py trace.py _env.py
         - name: ruff check
           script:
             - .venv/bin/ruff check .
