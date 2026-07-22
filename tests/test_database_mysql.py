@@ -73,7 +73,8 @@ def test_mysql_models_constraints_transactions_json_and_health():
     task_id = str(uuid.uuid4())
     change_set_id = str(uuid.uuid4())
     changed_file_id = str(uuid.uuid4())
-    full_path = "src/" + "/".join(f"very_long_component_{index:03d}" for index in range(70))
+    full_path = "src/" + "/".join(f"very_long_component_{index:03d}" for index in range(40))
+    assert 191 < len(full_path) <= 1024
     now = datetime.now(timezone.utc)
 
     with database_session(engine=engine) as session:
