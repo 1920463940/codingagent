@@ -18,6 +18,9 @@ dependencies = [
   "uvicorn>=0.30.0",
   "httpx>=0.27.0",
   "rich>=13.0.0",
+  "SQLAlchemy>=2.0.0",
+  "alembic>=1.13.0",
+  "PyMySQL>=1.1.0",
 ]
 
 [project.optional-dependencies]
@@ -44,7 +47,15 @@ py-modules = [
   "tools",
   "trace",
 ]
-packages = ["cli", "coding_agent", "coding_tools", "web", "web.backend"]
+packages = [
+  "cli",
+  "coding_agent",
+  "coding_agent.database",
+  "coding_agent.database.models",
+  "coding_tools",
+  "web",
+  "web.backend",
+]
 
 [tool.setuptools.dynamic]
 version = { attr = "coding_agent.version.VERSION" }

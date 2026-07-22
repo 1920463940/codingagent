@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.15.0-A
+
+- Added MySQL 8 database infrastructure with SQLAlchemy 2.x typed ORM models.
+- Added Alembic configuration and initial migration `20260722_1510`.
+- Added lazy Engine and Session helpers plus structured database health checks.
+- Added Docker Compose for local MySQL development.
+- Added unit and MySQL-marked integration tests for configuration, health, schema, constraints, rollback and migrations.
+- Updated CI to provision MySQL and run migrations before tests.
+- Kept existing JSON Conversation Store as the active business data source.
+
 ## 1.14.0
 
 - Unified runtime version in `coding_agent.version`.

@@ -16,6 +16,8 @@ main:
   push:
     - docker:
         image: docker.cnb.cool/examples/language/python-3
+      services:
+        - docker
       stages:
         - name: install python dependencies
           script:
@@ -24,15 +26,20 @@ main:
         - name: install frontend dependencies
           script:
             - bash -lc 'source ./start.sh; ensure_node; cd web/frontend; npm ci'
+        - name: database setup
+          script:
+            - MYSQL_DATABASE=coding_agent_test docker compose up -d mysql
+            - DATABASE_URL='mysql+pymysql://coding_agent:coding_agent_password@127.0.0.1:3306/coding_agent_test?charset=utf8mb4' .venv/bin/python scripts/wait_for_mysql.py
+            - DATABASE_URL='mysql+pymysql://coding_agent:coding_agent_password@127.0.0.1:3306/coding_agent_test?charset=utf8mb4' .venv/bin/alembic upgrade head
         - name: unit tests
           script:
-            - .venv/bin/python -m pytest tests -v
+            - DATABASE_URL='mysql+pymysql://coding_agent:coding_agent_password@127.0.0.1:3306/coding_agent_test?charset=utf8mb4' .venv/bin/python -m pytest tests -v
         - name: offline evals
           script:
             - .venv/bin/python scripts/run_evals.py
         - name: compile python
           script:
-            - .venv/bin/python -m compileall -q coding_agent cli coding_tools web/backend scripts agent.py changes.py context.py llm.py main.py memory.py prompts.py session.py tools.py trace.py _env.py
+            - .venv/bin/python -m compileall -q coding_agent cli coding_tools web/backend scripts alembic agent.py changes.py context.py llm.py main.py memory.py prompts.py session.py tools.py trace.py _env.py
         - name: ruff check
           script:
             - .venv/bin/ruff check .
@@ -47,6 +54,8 @@ main:
   pull_request:
     - docker:
         image: docker.cnb.cool/examples/language/python-3
+      services:
+        - docker
       stages:
         - name: install python dependencies
           script:
@@ -55,15 +64,20 @@ main:
         - name: install frontend dependencies
           script:
             - bash -lc 'source ./start.sh; ensure_node; cd web/frontend; npm ci'
+        - name: database setup
+          script:
+            - MYSQL_DATABASE=coding_agent_test docker compose up -d mysql
+            - DATABASE_URL='mysql+pymysql://coding_agent:coding_agent_password@127.0.0.1:3306/coding_agent_test?charset=utf8mb4' .venv/bin/python scripts/wait_for_mysql.py
+            - DATABASE_URL='mysql+pymysql://coding_agent:coding_agent_password@127.0.0.1:3306/coding_agent_test?charset=utf8mb4' .venv/bin/alembic upgrade head
         - name: unit tests
           script:
-            - .venv/bin/python -m pytest tests -v
+            - DATABASE_URL='mysql+pymysql://coding_agent:coding_agent_password@127.0.0.1:3306/coding_agent_test?charset=utf8mb4' .venv/bin/python -m pytest tests -v
         - name: offline evals
           script:
             - .venv/bin/python scripts/run_evals.py
         - name: compile python
           script:
-            - .venv/bin/python -m compileall -q coding_agent cli coding_tools web/backend scripts agent.py changes.py context.py llm.py main.py memory.py prompts.py session.py tools.py trace.py _env.py
+            - .venv/bin/python -m compileall -q coding_agent cli coding_tools web/backend scripts alembic agent.py changes.py context.py llm.py main.py memory.py prompts.py session.py tools.py trace.py _env.py
         - name: ruff check
           script:
             - .venv/bin/ruff check .

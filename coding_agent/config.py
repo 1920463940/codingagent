@@ -6,12 +6,21 @@ from dataclasses import asdict, dataclass
 import os
 from pathlib import Path
 from typing import Mapping
+from urllib.parse import urlsplit, urlunsplit
 
 DEFAULT_MODEL_ID = "glm-5.0"
 DEFAULT_LLM_TIMEOUT = 60.0
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
 DEFAULT_LOG_LEVEL = "info"
+DEFAULT_DATABASE_URL = (
+    "mysql+pymysql://coding_agent:coding_agent_password@127.0.0.1:3306/coding_agent?charset=utf8mb4"
+)
+DEFAULT_DATABASE_POOL_SIZE = 5
+DEFAULT_DATABASE_MAX_OVERFLOW = 10
+DEFAULT_DATABASE_POOL_RECYCLE = 1800
+DEFAULT_DATABASE_ECHO = False
+DEFAULT_DATABASE_CONNECT_TIMEOUT = 5
 
 SECRET_FIELD_NAMES = {"api_key"}
 
@@ -52,6 +61,51 @@ def _int_env(env: Mapping[str, str], name: str, default: int) -> int:
         raise EnvironmentError(f"{name} must be an integer") from exc
 
 
+def _bool_env(env: Mapping[str, str], name: str, default: bool) -> bool:
+    value = _env_value(env, name)
+    if value is None:
+        return default
+    normalized = value.casefold()
+    if normalized in {"1", "true", "yes", "y", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "n", "off"}:
+        return False
+    raise EnvironmentError(f"{name} must be a boolean")
+
+
+def redact_url_password(url: str | None) -> str | None:
+    """Return a URL with its password replaced by ***."""
+
+    if not url:
+        return url
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return "<redacted-url>"
+    if not parsed.password:
+        return url
+
+    username = parsed.username or ""
+    hostname = parsed.hostname or ""
+    try:
+        port = f":{parsed.port}" if parsed.port else ""
+    except ValueError:
+        return "<redacted-url>"
+    if ":" in hostname and not hostname.startswith("["):
+        hostname = f"[{hostname}]"
+    userinfo = f"{username}:***@" if username else "***@"
+    safe_netloc = f"{userinfo}{hostname}{port}"
+    return urlunsplit(
+        (
+            parsed.scheme,
+            safe_netloc,
+            parsed.path,
+            parsed.query,
+            parsed.fragment,
+        )
+    )
+
+
 @dataclass(frozen=True)
 class AppConfig:
     api_key: str | None
@@ -63,6 +117,12 @@ class AppConfig:
     host: str
     port: int
     log_level: str
+    database_url: str
+    database_pool_size: int
+    database_max_overflow: int
+    database_pool_recycle: int
+    database_echo: bool
+    database_connect_timeout: int
 
     def require_base_url(self) -> str:
         if not self.base_url:
@@ -80,6 +140,7 @@ class AppConfig:
         payload = asdict(self)
         payload["workspace_root"] = str(self.workspace_root)
         payload["data_dir"] = str(self.data_dir)
+        payload["database_url"] = redact_url_password(str(payload.get("database_url") or ""))
         for key in SECRET_FIELD_NAMES:
             if payload.get(key):
                 payload[key] = "<redacted>"
@@ -111,4 +172,16 @@ def load_config(
         host=host or _env_value(source, "HOST") or DEFAULT_HOST,
         port=port if port is not None else _int_env(source, "PORT", DEFAULT_PORT),
         log_level=log_level or _env_value(source, "LOG_LEVEL") or DEFAULT_LOG_LEVEL,
+        database_url=_env_value(source, "DATABASE_URL") or DEFAULT_DATABASE_URL,
+        database_pool_size=_int_env(source, "DATABASE_POOL_SIZE", DEFAULT_DATABASE_POOL_SIZE),
+        database_max_overflow=_int_env(
+            source, "DATABASE_MAX_OVERFLOW", DEFAULT_DATABASE_MAX_OVERFLOW
+        ),
+        database_pool_recycle=_int_env(
+            source, "DATABASE_POOL_RECYCLE", DEFAULT_DATABASE_POOL_RECYCLE
+        ),
+        database_echo=_bool_env(source, "DATABASE_ECHO", DEFAULT_DATABASE_ECHO),
+        database_connect_timeout=_int_env(
+            source, "DATABASE_CONNECT_TIMEOUT", DEFAULT_DATABASE_CONNECT_TIMEOUT
+        ),
     )

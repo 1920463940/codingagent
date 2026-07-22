@@ -11,6 +11,14 @@ __pycache__/
 .web-data/
 .memory/
 .env
+.env.*
+!.env.example
+mysql-data/
+db-data/
+*.sql
+*.sql.gz
+*.dump
+*.bak
 *.pyc
 .DS_Store
 web/frontend/node_modules/

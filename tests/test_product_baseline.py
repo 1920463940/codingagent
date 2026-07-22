@@ -3,7 +3,16 @@ from pathlib import Path
 
 import pytest
 
-from coding_agent.config import DEFAULT_HOST, DEFAULT_PORT, load_config
+from coding_agent.config import (
+    DEFAULT_DATABASE_CONNECT_TIMEOUT,
+    DEFAULT_DATABASE_MAX_OVERFLOW,
+    DEFAULT_DATABASE_POOL_RECYCLE,
+    DEFAULT_DATABASE_POOL_SIZE,
+    DEFAULT_DATABASE_URL,
+    DEFAULT_HOST,
+    DEFAULT_PORT,
+    load_config,
+)
 from coding_agent.version import VERSION, api_version
 import main
 
@@ -18,6 +27,12 @@ ENV_NAMES = (
     "HOST",
     "PORT",
     "LOG_LEVEL",
+    "DATABASE_URL",
+    "DATABASE_POOL_SIZE",
+    "DATABASE_MAX_OVERFLOW",
+    "DATABASE_POOL_RECYCLE",
+    "DATABASE_ECHO",
+    "DATABASE_CONNECT_TIMEOUT",
     "CNB_API_ENDPOINT",
     "CNB_REPO_SLUG",
     "CNB_TOKEN",
@@ -30,7 +45,7 @@ def clear_env(monkeypatch):
 
 
 def test_single_runtime_version_source():
-    assert VERSION == "1.14.0"
+    assert VERSION == "1.15.0"
     assert api_version() == f"V{VERSION}"
 
 
@@ -47,6 +62,12 @@ def test_config_defaults(monkeypatch, tmp_path):
     assert config.host == DEFAULT_HOST == "127.0.0.1"
     assert config.port == DEFAULT_PORT == 8000
     assert config.log_level == "info"
+    assert config.database_url == DEFAULT_DATABASE_URL
+    assert config.database_pool_size == DEFAULT_DATABASE_POOL_SIZE
+    assert config.database_max_overflow == DEFAULT_DATABASE_MAX_OVERFLOW
+    assert config.database_pool_recycle == DEFAULT_DATABASE_POOL_RECYCLE
+    assert config.database_echo is False
+    assert config.database_connect_timeout == DEFAULT_DATABASE_CONNECT_TIMEOUT
 
 
 def test_config_env_overrides_and_cnb_fallback(monkeypatch, tmp_path):
@@ -60,6 +81,15 @@ def test_config_env_overrides_and_cnb_fallback(monkeypatch, tmp_path):
     monkeypatch.setenv("HOST", "0.0.0.0")
     monkeypatch.setenv("PORT", "9000")
     monkeypatch.setenv("LOG_LEVEL", "debug")
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        "mysql+pymysql://user:db-secret@127.0.0.1:3307/custom?charset=utf8mb4",
+    )
+    monkeypatch.setenv("DATABASE_POOL_SIZE", "7")
+    monkeypatch.setenv("DATABASE_MAX_OVERFLOW", "3")
+    monkeypatch.setenv("DATABASE_POOL_RECYCLE", "900")
+    monkeypatch.setenv("DATABASE_ECHO", "true")
+    monkeypatch.setenv("DATABASE_CONNECT_TIMEOUT", "8")
 
     config = load_config(workspace_root=tmp_path)
 
@@ -71,6 +101,12 @@ def test_config_env_overrides_and_cnb_fallback(monkeypatch, tmp_path):
     assert config.host == "0.0.0.0"
     assert config.port == 9000
     assert config.log_level == "debug"
+    assert config.database_url.endswith("@127.0.0.1:3307/custom?charset=utf8mb4")
+    assert config.database_pool_size == 7
+    assert config.database_max_overflow == 3
+    assert config.database_pool_recycle == 900
+    assert config.database_echo is True
+    assert config.database_connect_timeout == 8
 
     monkeypatch.setenv("BASE_URL", "https://local.example/v1")
     monkeypatch.setenv("API_KEY", "local-secret")
@@ -82,12 +118,19 @@ def test_config_env_overrides_and_cnb_fallback(monkeypatch, tmp_path):
 def test_sensitive_config_is_redacted(monkeypatch, tmp_path):
     clear_env(monkeypatch)
     monkeypatch.setenv("API_KEY", "do-not-serialize")
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        "mysql+pymysql://db-user:database-secret@127.0.0.1:3306/coding_agent",
+    )
     config = load_config(workspace_root=tmp_path)
 
     redacted = config.redacted()
     assert redacted["api_key"] == "<redacted>"
+    assert redacted["database_url"] == "mysql+pymysql://db-user:***@127.0.0.1:3306/coding_agent"
     assert "do-not-serialize" not in repr(config)
+    assert "database-secret" not in repr(config)
     assert "do-not-serialize" not in str(redacted)
+    assert "database-secret" not in str(redacted)
 
 
 def test_console_parser_supports_new_modes_and_legacy_flags():

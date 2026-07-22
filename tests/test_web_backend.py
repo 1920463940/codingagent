@@ -138,7 +138,10 @@ def test_health_task_context_trace_changes_and_report(tmp_path):
     adapter, _llm, _tools = make_adapter(tmp_path, responses=[answer("final answer")])
     client = TestClient(create_app(adapter=adapter))
 
-    assert client.get("/api/health").json() == {"status": "ok", "version": api_version()}
+    health = client.get("/api/health").json()
+    assert health["status"] in {"ok", "degraded"}
+    assert health["version"] == api_version()
+    assert health["database"]["database_type"] == "mysql"
     assert client.get("/api/task").json()["status"] == "idle"
     assert client.post("/api/task", json={"prompt": "hello"}).status_code == 200
 
@@ -703,6 +706,7 @@ def test_production_static_frontend_routes_and_spa_fallback(tmp_path):
     assert health.status_code == 200
     assert health.headers["content-type"].startswith("application/json")
     assert health.json()["version"] == api_version()
+    assert "database" in health.json()
 
     missing_api = client.get("/api/not-found")
     assert missing_api.status_code == 404
