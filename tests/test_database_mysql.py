@@ -119,6 +119,7 @@ def test_mysql_models_constraints_transactions_json_and_health():
                 revision=0,
             )
         )
+        session.flush()
         session.add(
             ChangeSet(
                 id=change_set_id,
@@ -128,6 +129,7 @@ def test_mysql_models_constraints_transactions_json_and_health():
                 created_at=now,
             )
         )
+        session.flush()
         session.add(
             ChangedFile(
                 id=changed_file_id,

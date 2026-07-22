@@ -202,31 +202,24 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index("ix_memories_conversation_id", table_name="memories")
     op.drop_table("memories")
 
     op.drop_index("ix_changed_files_path", table_name="changed_files")
-    op.drop_index("ix_changed_files_change_set_id", table_name="changed_files")
     op.drop_table("changed_files")
 
     op.drop_index("ix_change_sets_status", table_name="change_sets")
-    op.drop_index("ix_change_sets_task_id", table_name="change_sets")
     op.drop_table("change_sets")
 
     op.drop_index("ix_approvals_status", table_name="approvals")
-    op.drop_index("ix_approvals_task_id", table_name="approvals")
     op.drop_table("approvals")
 
     op.drop_index("ix_task_events_event_type", table_name="task_events")
-    op.drop_index("ix_task_events_task_id", table_name="task_events")
     op.drop_table("task_events")
 
     op.drop_index("ix_tasks_status", table_name="tasks")
-    op.drop_index("ix_tasks_conversation_id", table_name="tasks")
     op.drop_table("tasks")
 
     op.drop_index("ix_messages_role", table_name="messages")
-    op.drop_index("ix_messages_conversation_id", table_name="messages")
     op.drop_table("messages")
 
     op.drop_index("ix_conversations_status", table_name="conversations")
