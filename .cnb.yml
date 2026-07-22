@@ -29,7 +29,7 @@ main:
         - name: database setup
           script:
             - MYSQL_DATABASE=coding_agent_test docker compose up -d mysql
-            - DATABASE_URL='mysql+pymysql://coding_agent:coding_agent_password@127.0.0.1:3306/coding_agent_test?charset=utf8mb4' .venv/bin/python scripts/wait_for_mysql.py
+            - DATABASE_URL='mysql+pymysql://coding_agent:coding_agent_password@127.0.0.1:3306/coding_agent_test?charset=utf8mb4' .venv/bin/python -m scripts.wait_for_mysql
             - DATABASE_URL='mysql+pymysql://coding_agent:coding_agent_password@127.0.0.1:3306/coding_agent_test?charset=utf8mb4' .venv/bin/alembic upgrade head
         - name: unit tests
           script:
