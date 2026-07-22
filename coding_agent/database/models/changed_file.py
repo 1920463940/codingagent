@@ -16,7 +16,7 @@ class ChangedFile(Base):
     __tablename__ = "changed_files"
     __table_args__ = (
         Index("ix_changed_files_change_set_id", "change_set_id"),
-        Index("ix_changed_files_path", "path"),
+        Index("ix_changed_files_path", "path", mysql_length=191),
         {"mysql_charset": "utf8mb4", "mysql_collate": "utf8mb4_0900_ai_ci"},
     )
 

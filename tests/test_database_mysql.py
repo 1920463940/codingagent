@@ -8,12 +8,12 @@ import uuid
 from alembic import command
 from alembic.config import Config
 import pytest
-from sqlalchemy import create_engine, func, inspect, select
+from sqlalchemy import create_engine, func, inspect, select, text
 from sqlalchemy.exc import IntegrityError
 
 from coding_agent.config import load_config
 from coding_agent.database.health import check_database_health
-from coding_agent.database.models import Conversation, Memory, Message
+from coding_agent.database.models import ChangedFile, ChangeSet, Conversation, Memory, Message, Task
 from coding_agent.database.session import database_session
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,9 +39,20 @@ def test_mysql_alembic_upgrade_downgrade_and_reupgrade():
     mysql_url()
     upgrade_head()
 
-    inspector = inspect(create_engine(mysql_url(), pool_pre_ping=True))
+    engine = create_engine(mysql_url(), pool_pre_ping=True)
+    inspector = inspect(engine)
     assert "conversations" in inspector.get_table_names()
     assert "messages" in inspector.get_table_names()
+    changed_file_indexes = {
+        index["name"]: index for index in inspector.get_indexes("changed_files")
+    }
+    assert "ix_changed_files_path" in changed_file_indexes
+    with engine.connect() as connection:
+        index_rows = connection.execute(
+            text("SHOW INDEX FROM changed_files WHERE Key_name = 'ix_changed_files_path'")
+        ).mappings()
+        path_index = next(row for row in index_rows if row["Column_name"] == "path")
+        assert path_index["Sub_part"] == 191
 
     command.downgrade(alembic_config(), "-1")
     try:
@@ -59,6 +70,10 @@ def test_mysql_models_constraints_transactions_json_and_health():
 
     conversation_id = str(uuid.uuid4())
     message_id = str(uuid.uuid4())
+    task_id = str(uuid.uuid4())
+    change_set_id = str(uuid.uuid4())
+    changed_file_id = str(uuid.uuid4())
+    full_path = "src/" + "/".join(f"very_long_component_{index:03d}" for index in range(70))
     now = datetime.now(timezone.utc)
 
     with database_session(engine=engine) as session:
@@ -93,12 +108,48 @@ def test_mysql_models_constraints_transactions_json_and_health():
                 created_at=now,
             )
         )
+        session.add(
+            Task(
+                id=task_id,
+                conversation_id=conversation_id,
+                status="completed",
+                user_prompt="change a long path",
+                result="ok",
+                created_at=now,
+                revision=0,
+            )
+        )
+        session.add(
+            ChangeSet(
+                id=change_set_id,
+                task_id=task_id,
+                status="open",
+                summary="long path change",
+                created_at=now,
+            )
+        )
+        session.add(
+            ChangedFile(
+                id=changed_file_id,
+                change_set_id=change_set_id,
+                path=full_path,
+                operation="modify",
+                before_content="before",
+                after_content="after",
+                diff_text="diff",
+                created_at=now,
+            )
+        )
 
     with database_session(engine=engine) as session:
         restored = session.get(Message, message_id)
         assert restored is not None
         assert restored.tool_calls_json[0]["id"] == "call_1"
         assert session.scalar(select(func.count()).select_from(Memory)) >= 1
+        restored_file = session.scalar(select(ChangedFile).where(ChangedFile.path == full_path))
+        assert restored_file is not None
+        assert restored_file.id == changed_file_id
+        assert restored_file.path == full_path
 
     with pytest.raises(IntegrityError):
         with database_session(engine=engine) as session:

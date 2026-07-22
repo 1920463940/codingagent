@@ -173,7 +173,13 @@ def upgrade() -> None:
         **TABLE_OPTIONS,
     )
     op.create_index("ix_changed_files_change_set_id", "changed_files", ["change_set_id"])
-    op.create_index("ix_changed_files_path", "changed_files", ["path"])
+    op.create_index(
+        "ix_changed_files_path",
+        "changed_files",
+        ["path"],
+        unique=False,
+        mysql_length=191,
+    )
 
     op.create_table(
         "memories",

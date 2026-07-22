@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -9,6 +11,13 @@ from coding_agent.database.health import check_database_health
 from coding_agent.database.models import Conversation, Message
 from coding_agent.database.session import database_session
 from web.backend.app import create_app
+
+MIGRATION_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "alembic"
+    / "versions"
+    / "20260722_1510_initial_mysql_schema.py"
+)
 
 
 class FakeConnection:
@@ -134,6 +143,23 @@ def test_orm_metadata_contains_core_tables_constraints_and_indexes():
     assert "uq_approvals_task_tool_call" in {
         constraint.name for constraint in approvals.constraints
     }
+
+    changed_files = tables["changed_files"]
+    path_column = changed_files.c.path
+    assert path_column.type.length == 1024
+    path_index = next(
+        index for index in changed_files.indexes if index.name == "ix_changed_files_path"
+    )
+    assert [column.name for column in path_index.columns] == ["path"]
+    assert path_index.dialect_options["mysql"]["length"] == 191
+
+
+def test_initial_migration_uses_changed_file_path_prefix_index():
+    migration_source = MIGRATION_PATH.read_text(encoding="utf-8")
+
+    assert 'sa.Column("path", sa.String(length=1024), nullable=False)' in migration_source
+    assert '"ix_changed_files_path"' in migration_source
+    assert "mysql_length=191" in migration_source
 
 
 def test_model_repr_does_not_include_large_or_sensitive_content():
