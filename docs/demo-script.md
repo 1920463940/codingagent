@@ -1,4 +1,4 @@
-# codingAgent V1.14.0 Demo Script
+# codingAgent V1.15.0 Demo Script
 
 本脚本用于演示当前 main 分支的真实能力。演示时请强调：这是本地单用户产品，Web 端仍使用轮询，不支持 SSE/WebSocket，也没有操作系统级沙箱。
 
@@ -96,6 +96,22 @@ coding-agent web --workspace .
 - 数据保存在 `.web-data/conversations/<uuid>.json`。
 - 后端重启时未完成的 `running` / `waiting_approval` 会变为 `interrupted`，不会自动恢复旧写入。
 
+可选 MySQL Conversation/Message 后端演示：
+
+```bash
+docker compose up -d mysql
+alembic upgrade head
+coding-agent migrate-conversations --from-json --dry-run --data-dir .web-data
+CONVERSATION_STORE_BACKEND=mysql coding-agent web --workspace .
+```
+
+说明点：
+
+- 默认仍是 JSON 后端，只有设置 `CONVERSATION_STORE_BACKEND=mysql` 才启用 MySQL。
+- MySQL 模式只迁移 Conversation metadata 和 AgentSession messages。
+- Trace、Changes、Skills、Terminal 等运行时状态仍由 `.web-data/runtime/<uuid>.json` sidecar 保存。
+- MySQL 不可用时，健康检查显示 degraded，Conversation API 返回 503，不会静默回退 JSON。
+
 ## 7. Skills
 
 在右侧 Skills 面板：
@@ -122,7 +138,7 @@ coding-agent web --workspace .
 ```bash
 python -m pytest tests -v
 python scripts/run_evals.py
-python -m compileall -q .
+python -m compileall -q coding_agent cli coding_tools web/backend scripts alembic agent.py changes.py context.py llm.py main.py memory.py prompts.py session.py tools.py trace.py _env.py
 ruff check .
 ruff format --check .
 mypy coding_agent web/backend main.py _env.py

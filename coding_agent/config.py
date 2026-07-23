@@ -21,6 +21,8 @@ DEFAULT_DATABASE_MAX_OVERFLOW = 10
 DEFAULT_DATABASE_POOL_RECYCLE = 1800
 DEFAULT_DATABASE_ECHO = False
 DEFAULT_DATABASE_CONNECT_TIMEOUT = 5
+DEFAULT_CONVERSATION_STORE_BACKEND = "json"
+CONVERSATION_STORE_BACKENDS = frozenset({"json", "mysql"})
 
 SECRET_FIELD_NAMES = {"api_key"}
 
@@ -73,6 +75,15 @@ def _bool_env(env: Mapping[str, str], name: str, default: bool) -> bool:
     raise EnvironmentError(f"{name} must be a boolean")
 
 
+def _conversation_backend_env(env: Mapping[str, str]) -> str:
+    value = _env_value(env, "CONVERSATION_STORE_BACKEND") or DEFAULT_CONVERSATION_STORE_BACKEND
+    normalized = value.casefold()
+    if normalized not in CONVERSATION_STORE_BACKENDS:
+        allowed = ", ".join(sorted(CONVERSATION_STORE_BACKENDS))
+        raise EnvironmentError(f"CONVERSATION_STORE_BACKEND must be one of: {allowed}")
+    return normalized
+
+
 def redact_url_password(url: str | None) -> str | None:
     """Return a URL with its password replaced by ***."""
 
@@ -123,6 +134,7 @@ class AppConfig:
     database_pool_recycle: int
     database_echo: bool
     database_connect_timeout: int
+    conversation_store_backend: str
 
     def require_base_url(self) -> str:
         if not self.base_url:
@@ -184,4 +196,5 @@ def load_config(
         database_connect_timeout=_int_env(
             source, "DATABASE_CONNECT_TIMEOUT", DEFAULT_DATABASE_CONNECT_TIMEOUT
         ),
+        conversation_store_backend=_conversation_backend_env(source),
     )

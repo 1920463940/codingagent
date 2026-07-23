@@ -7,12 +7,20 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from coding_agent.database.health import check_database_health
+from coding_agent.repositories import (
+    ConversationAlreadyExistsError,
+    ConversationConflictError,
+    ConversationMigrationError,
+    ConversationNotFoundError,
+    ConversationStorageUnavailableError,
+)
 from coding_agent.version import VERSION, api_version
 from memory import MemoryStoreError
+from web.backend.conversation_store import ConversationStoreError
 from web.backend.schemas import (
     ApprovalRequest,
     ApprovalResponse,
@@ -69,6 +77,24 @@ def create_app(
     holder: dict[str, WebSessionAdapter | None] = {"adapter": adapter}
     skill_store = SkillStore(skills_root or ".agents/skills")
     db_health = database_health_checker or check_database_health
+
+    @app.exception_handler(ConversationNotFoundError)
+    def conversation_not_found(_request, _exc) -> JSONResponse:
+        return JSONResponse(status_code=404, content={"detail": "task not found"})
+
+    @app.exception_handler(ConversationAlreadyExistsError)
+    @app.exception_handler(ConversationConflictError)
+    def conversation_conflict(_request, _exc) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"detail": "conversation conflict"})
+
+    @app.exception_handler(ConversationStorageUnavailableError)
+    def conversation_unavailable(_request, _exc) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"detail": "conversation store unavailable"})
+
+    @app.exception_handler(ConversationMigrationError)
+    @app.exception_handler(ConversationStoreError)
+    def conversation_bad_request(_request, _exc) -> JSONResponse:
+        return JSONResponse(status_code=400, content={"detail": "invalid conversation data"})
 
     def get_adapter() -> WebSessionAdapter:
         if holder["adapter"] is None:

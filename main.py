@@ -17,6 +17,8 @@ from rich.panel import Panel
 
 from agent import Agent, ApprovalCallback
 from coding_agent.config import load_config
+from coding_agent.repositories import ConversationMigrationError, MySQLConversationRepository
+from coding_agent.repositories.migration import migrate_conversations_from_json
 from coding_tools import (
     apply_patch,
     bash,
@@ -476,6 +478,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-build", action="store_true", help="serve an existing web/frontend/dist build"
     )
 
+    migrate = subcommands.add_parser(
+        "migrate-conversations", help="migrate Web conversations from JSON to MySQL"
+    )
+    migrate.add_argument("--from-json", action="store_true", required=True)
+    migrate.add_argument("--dry-run", action="store_true")
+    migrate.add_argument("--data-dir", default=None)
+    migrate.add_argument("--limit", type=int, default=None)
+
     # Backward-compatible flags used by earlier docs and tests.
     p.add_argument("--cli", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--solo", type=str, metavar="TASK", help=argparse.SUPPRESS)
@@ -507,6 +517,23 @@ def main(argv: list[str] | None = None) -> int:
             build_frontend=not args.no_build,
         )
         return 0
+    if args.mode == "migrate-conversations":
+        try:
+            config = load_config(data_dir=args.data_dir)
+            stats = migrate_conversations_from_json(
+                source_data_dir=args.data_dir or config.data_dir,
+                target_repository=MySQLConversationRepository(config),
+                dry_run=args.dry_run,
+                limit=args.limit,
+            )
+        except (ConversationMigrationError, EnvironmentError) as exc:
+            console.print(f"[red]migration failed:[/] {exc}")
+            return 1
+        except Exception as exc:
+            console.print(f"[red]migration failed:[/] {type(exc).__name__}")
+            return 1
+        console.print(json.dumps(stats.as_dict(), ensure_ascii=False, sort_keys=True))
+        return 1 if stats.conflicted or stats.failed else 0
     if args.mode == "cli":
         run_cli()
         return 0

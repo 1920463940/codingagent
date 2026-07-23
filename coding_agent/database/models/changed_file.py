@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, String
+from sqlalchemy import DateTime, ForeignKey, Index, String, Text
 from sqlalchemy.dialects.mysql import LONGTEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -32,9 +32,9 @@ class ChangedFile(Base):
     )
     path: Mapped[str] = mapped_column(String(1024), nullable=False)
     operation: Mapped[str] = mapped_column(String(32), nullable=False)
-    before_content: Mapped[str | None] = mapped_column(LONGTEXT)
-    after_content: Mapped[str | None] = mapped_column(LONGTEXT)
-    diff_text: Mapped[str | None] = mapped_column(LONGTEXT)
+    before_content: Mapped[str | None] = mapped_column(Text().with_variant(LONGTEXT, "mysql"))
+    after_content: Mapped[str | None] = mapped_column(Text().with_variant(LONGTEXT, "mysql"))
+    diff_text: Mapped[str | None] = mapped_column(Text().with_variant(LONGTEXT, "mysql"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
     )

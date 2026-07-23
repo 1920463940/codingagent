@@ -52,6 +52,7 @@ packages = [
   "coding_agent",
   "coding_agent.database",
   "coding_agent.database.models",
+  "coding_agent.repositories",
   "coding_tools",
   "web",
   "web.backend",

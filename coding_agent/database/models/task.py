@@ -31,8 +31,8 @@ class Task(Base):
         nullable=False,
     )
     status: Mapped[str] = mapped_column(String(32), nullable=False)
-    user_prompt: Mapped[str] = mapped_column(LONGTEXT, nullable=False)
-    result: Mapped[str | None] = mapped_column(LONGTEXT)
+    user_prompt: Mapped[str] = mapped_column(Text().with_variant(LONGTEXT, "mysql"), nullable=False)
+    result: Mapped[str | None] = mapped_column(Text().with_variant(LONGTEXT, "mysql"))
     error_message: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.15.0-B
+
+- Added selectable conversation persistence with `CONVERSATION_STORE_BACKEND=json|mysql`.
+- Added `ConversationRepository` contracts for metadata-only lists and full message loads.
+- Added MySQL Conversation/Message repository with row-level locking, revision checks and transactional message sync.
+- Added runtime JSON sidecar storage for non-migrated Web state such as Trace, Changes, Skills and Terminal snapshots.
+- Added deterministic JSON-to-MySQL migration command: `coding-agent migrate-conversations --from-json`.
+- Added tests for revision updates, rollback safety, summary/tool-call round trips, sidecar boundaries and migration conflict handling.
+- Kept JSON as the default backend. MySQL mode does not silently fall back to JSON when the database is unavailable.
+
 ## 1.15.0-A
 
 - Added MySQL 8 database infrastructure with SQLAlchemy 2.x typed ORM models.

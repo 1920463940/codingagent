@@ -11,7 +11,7 @@ codingAgent 是一个本地单用户 Coding Agent。它包含 Rich CLI、Solo �
 - Web 端保留写入确认：`write_file`、`edit_file`、`apply_patch` 只能通过 Agent approval callback 继续，不允许前端直接绕过。
 - 全局仍是单任务串行：一个对话运行或等待确认时，其他对话可以查看，但不能并行运行 Agent。
 - Memory 面板只做手动增删查，不会自动注入 Agent prompt。
-- V1.15.0-A 已建立 MySQL 基础设施，但当前 Conversation 业务仍由 `.web-data` JSON Store 提供。
+- V1.15.0-B 已支持可选 MySQL Conversation/Message 持久化；默认仍使用 `.web-data` JSON Store，只有显式设置 `CONVERSATION_STORE_BACKEND=mysql` 才切换。
 - 仓库不会自动 commit、tag、push 或发布 Release。
 
 ## 功能版本
@@ -24,6 +24,7 @@ codingAgent 是一个本地单用户 Coding Agent。它包含 Rich CLI、Solo �
 | V1.13 | 可恢复多对话：每个对话独立 `AgentSession`、Trace、Changes、Report、Terminal、Skills 和持久化恢复 |
 | V1.14.0 | 产品化基线：统一版本/配置、生产 Web 启动、静态前端托管、CI/质量工具、文档和仓库治理文件 |
 | V1.15.0-A | MySQL 数据库基础设施：SQLAlchemy 2.x ORM、Alembic migration、Docker Compose、数据库健康检查和 CI 集成 |
+| V1.15.0-B | Conversation/Message MySQL 持久化：可选 MySQL 后端、revision 冲突检查、runtime sidecar 和 JSON 迁移命令 |
 
 ## 快速启动
 
@@ -95,6 +96,7 @@ coding-agent web --workspace .
 - `DATABASE_POOL_RECYCLE`
 - `DATABASE_ECHO`
 - `DATABASE_CONNECT_TIMEOUT`
+- `CONVERSATION_STORE_BACKEND`
 
 也兼容 CNB：
 
@@ -134,10 +136,27 @@ docker compose down
 
 当前状态：
 
-- Conversation、消息上下文、Trace、Changes、Report、Terminal 和 Skills 仍保存在 `.web-data/conversations/<uuid>.json`。
-- JSON 数据尚未迁移到 MySQL。
-- MySQL 尚未成为业务唯一数据源。
-- V1.15.0-B 计划迁移 Conversation 和 Message。
+- 默认 `CONVERSATION_STORE_BACKEND=json`：Conversation、消息上下文、Trace、Changes、Report、Terminal 和 Skills 仍保存在 `.web-data/conversations/<uuid>.json`。
+- 可选 `CONVERSATION_STORE_BACKEND=mysql`：Conversation metadata 和 `AgentSession` messages 只从 MySQL 读写，不静默回退 JSON。
+- MySQL 模式下，Trace、Changes、Report、Terminal、Skills 等尚未迁移的运行时状态保存在 `.web-data/runtime/<uuid>.json` sidecar。
+- Task、Trace、Approval、ChangeSet、Memory 的业务读写尚未迁入 MySQL。
+
+切换到 MySQL conversation store：
+
+```bash
+docker compose up -d mysql
+alembic upgrade head
+CONVERSATION_STORE_BACKEND=mysql coding-agent web --workspace .
+```
+
+迁移已有 JSON 对话：
+
+```bash
+coding-agent migrate-conversations --from-json --dry-run --data-dir .web-data
+coding-agent migrate-conversations --from-json --data-dir .web-data
+```
+
+迁移不会删除源 JSON 文件。冲突检测只比较 conversation id、title、status 和规范化 messages，忽略 runtime sidecar、revision 和存储时间戳。
 
 ## Web Workspace
 

@@ -21,7 +21,7 @@ All modes reuse the same Agent core:
 
 `web/backend/app.py` creates the FastAPI app. API routes use `WebSessionAdapter`, which delegates to `ConversationManager`.
 
-`ConversationManager` owns one independent `AgentSession` per conversation id while enforcing one global running task. Conversation records are persisted by `ConversationStore` under `.web-data/conversations/<uuid>.json`.
+`ConversationManager` owns one independent `AgentSession` per conversation id while enforcing one global running task. Conversation records are persisted through a `ConversationRepository`; JSON remains the default backend and MySQL is enabled with `CONVERSATION_STORE_BACKEND=mysql`.
 
 On backend startup:
 
@@ -39,13 +39,18 @@ On backend startup:
 
 ## Database Infrastructure
 
-V1.15.0-A adds MySQL infrastructure without replacing the JSON conversation flow.
+V1.15.0-A adds MySQL infrastructure. V1.15.0-B adds an opt-in MySQL Conversation/Message repository.
 
 - `coding_agent.database` owns the SQLAlchemy Base, lazy Engine creation, Session context manager and database health check.
 - Alembic owns schema creation and migration. Application startup never calls `Base.metadata.create_all(...)`.
 - The first migration creates conversations, messages, tasks, task_events, approvals, change_sets, changed_files and memories tables.
-- `/api/health` includes database status. If MySQL is unavailable or migrations are not current, the API returns HTTP 200 with `status: degraded` so CLI, Web and JSON conversations still start.
-- Current Web conversations remain persisted by `ConversationStore` under `.web-data/conversations/<uuid>.json`; V1.15.0-B is the planned migration point for Conversation and Message data.
+- `/api/health` includes database status. If MySQL is unavailable or migrations are not current, the API returns HTTP 200 with `status: degraded`.
+- `CONVERSATION_STORE_BACKEND=json` keeps the V1.13 JSON store active and remains the default.
+- `CONVERSATION_STORE_BACKEND=mysql` stores Conversation metadata and `AgentSession` messages in MySQL only. It does not fall back to JSON when MySQL is unavailable; conversation APIs return 503 while the process remains up for diagnostics.
+- `ConversationRepository.list_conversations()` returns metadata only. `get_conversation(id)` loads the message chain.
+- MySQL saves lock the target conversation row with `SELECT ... FOR UPDATE`, check revision, synchronize messages and increment revision in one transaction.
+- Runtime-only Web state that has not moved to MySQL is stored by `RuntimeStateStore` under `.web-data/runtime/<uuid>.json`.
+- JSON-to-MySQL migration is explicit via `coding-agent migrate-conversations --from-json`; it never deletes source JSON data.
 
 ## Versioning
 

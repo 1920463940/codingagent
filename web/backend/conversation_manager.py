@@ -10,6 +10,20 @@ import uuid
 from typing import Any, Literal
 
 from agent import APPROVAL_REQUIRED_TOOLS
+from coding_agent.config import AppConfig, load_config
+from coding_agent.repositories import (
+    ConversationRecord,
+    ConversationRepository,
+    ConversationSummary,
+    JsonConversationRepository,
+    MySQLConversationRepository,
+    RuntimeStateStore,
+)
+from coding_agent.repositories.conversation_repository import (
+    record_to_legacy_dict,
+    summary_to_legacy_dict,
+)
+from coding_agent.repositories.runtime_state_store import RUNTIME_KEYS
 from context import ContextManager
 from main import build_agent
 from memory import MemoryStoreError, VectorMemory
@@ -92,10 +106,34 @@ class ConversationManager:
         store: ConversationStore | None = None,
         data_root: str | Path | None = None,
         memory_path: str | Path | None = None,
+        config: AppConfig | None = None,
+        repository: ConversationRepository | None = None,
+        runtime_store: RuntimeStateStore | None = None,
         session_factory: SessionFactory | None = None,
         initial_session: Any | None = None,
     ) -> None:
-        self.store = store or ConversationStore(data_root or ".web-data")
+        if config is not None:
+            effective_config = config
+        elif data_root is not None:
+            effective_config = load_config(data_dir=data_root)
+        else:
+            effective_config = load_config()
+        self.config = effective_config
+        effective_data_root = Path(data_root or effective_config.data_dir)
+        self.store = store or ConversationStore(effective_data_root)
+        if repository is not None:
+            self.repository = repository
+        elif store is not None or effective_config.conversation_store_backend == "json":
+            self.repository = JsonConversationRepository(self.store)
+        else:
+            self.repository = MySQLConversationRepository(effective_config)
+        self._runtime_store = (
+            runtime_store
+            if runtime_store is not None
+            else RuntimeStateStore(effective_data_root)
+            if self.repository.backend_name == "mysql"
+            else None
+        )
         self._condition = threading.Condition()
         self._memory_path = Path(memory_path or ".memory/memories.json")
         self._memory: VectorMemory | None = (
@@ -127,7 +165,7 @@ class ConversationManager:
 
     def _load_records(self) -> None:
         with self._condition:
-            for record in self.store.list_records():
+            for record in self._list_initial_records_locked():
                 if record.get("status") in {"running", "waiting_approval"}:
                     record["status"] = "interrupted"
                     record["last_error"] = "Task was interrupted by backend restart."
@@ -144,7 +182,7 @@ class ConversationManager:
                     record["legacy_snapshot"] = False
                     self._sessions[record["id"]] = self._initial_session
                     self._initial_session_id = record["id"]
-                self._save_record_locked(record)
+                self._create_record_locked(record)
                 self._records[record["id"]] = record
 
             newest = sorted(
@@ -178,10 +216,94 @@ class ConversationManager:
             "tool_outputs": [],
             "has_changes": False,
             "legacy_snapshot": False,
+            "_messages_loaded": True,
         }
 
+    def _list_initial_records_locked(self) -> list[dict[str, Any]]:
+        records: list[dict[str, Any]] = []
+        for summary in self.repository.list_conversations():
+            if self.repository.backend_name == "json":
+                record = self._legacy_from_repository_record(
+                    self.repository.get_conversation(summary.id)
+                )
+            else:
+                record = self._legacy_from_summary(summary)
+            records.append(record)
+        return records
+
+    def _legacy_from_summary(self, summary: ConversationSummary) -> dict[str, Any]:
+        record = summary_to_legacy_dict(summary)
+        record.update(self._load_runtime_state(summary.id))
+        record["_messages_loaded"] = False
+        return record
+
+    def _legacy_from_repository_record(self, record: ConversationRecord) -> dict[str, Any]:
+        payload = record_to_legacy_dict(record)
+        payload.update(self._load_runtime_state(record.id))
+        payload["_messages_loaded"] = record.session_state is not None
+        return payload
+
+    def _load_runtime_state(self, conversation_id: str) -> dict[str, Any]:
+        if self._runtime_store is None:
+            return {}
+        return self._runtime_store.load(conversation_id)
+
+    def _runtime_state_from_record(self, record: dict[str, Any]) -> dict[str, Any]:
+        return {key: record[key] for key in RUNTIME_KEYS if key in record}
+
+    def _repository_record_from_record(self, record: dict[str, Any]) -> ConversationRecord:
+        return ConversationRecord(
+            id=str(record["id"]),
+            title=str(record.get("title") or "New conversation"),
+            status=str(record.get("status") or "idle"),
+            created_at=str(record.get("created_at") or _utc_now()),
+            updated_at=str(record.get("updated_at") or record.get("created_at") or _utc_now()),
+            last_active_at=record.get("last_active_at"),
+            revision=int(record.get("revision") or 0),
+            legacy_snapshot=bool(record.get("legacy_snapshot")),
+            session_state=record.get("session_state"),
+            runtime_state=self._runtime_state_from_record(record),
+        )
+
+    def _create_record_locked(self, record: dict[str, Any]) -> None:
+        created = self.repository.create_conversation(self._repository_record_from_record(record))
+        record.update(self._legacy_from_repository_record(created))
+        if self._runtime_store is not None:
+            self._runtime_store.save(record["id"], self._runtime_state_from_record(record))
+
     def _save_record_locked(self, record: dict[str, Any]) -> None:
-        self.store.save(record)
+        state = record.get("session_state")
+        if state is None and not record.get("legacy_snapshot"):
+            loaded = self.repository.get_conversation(record["id"])
+            state = loaded.session_state or _blank_session_state()
+            record["session_state"] = state
+            record["_messages_loaded"] = True
+        saved = self.repository.save_session_state(
+            str(record["id"]),
+            int(record.get("revision") or 0),
+            state or _blank_session_state(),
+            title=str(record.get("title") or "New conversation"),
+            status=str(record.get("status") or "idle"),
+            updated_at=str(record.get("updated_at") or _utc_now()),
+            last_active_at=record.get("last_active_at"),
+            runtime_state=self._runtime_state_from_record(record),
+        )
+        runtime = self._runtime_state_from_record(record)
+        record.update(self._legacy_from_repository_record(saved))
+        record.update(runtime)
+        if self._runtime_store is not None:
+            self._runtime_store.save(record["id"], runtime)
+
+    def _load_full_record_locked(self, conversation_id: str) -> dict[str, Any]:
+        record = self._records.get(conversation_id)
+        if record is not None and record.get("_messages_loaded"):
+            return record
+        loaded = self.repository.get_conversation(conversation_id)
+        next_record = self._legacy_from_repository_record(loaded)
+        if record is not None:
+            next_record.update(self._runtime_state_from_record(record))
+        self._records[conversation_id] = next_record
+        return next_record
 
     def _get_record_locked(self, conversation_id: str) -> dict[str, Any] | None:
         return self._records.get(conversation_id)
@@ -191,7 +313,7 @@ class ConversationManager:
         if session is not None:
             return session
 
-        record = self._records[conversation_id]
+        record = self._load_full_record_locked(conversation_id)
         if record.get("legacy_snapshot") and not record.get("session_state"):
             raise ConversationStoreError(
                 "legacy snapshot does not contain recoverable AgentSession state"
@@ -221,6 +343,15 @@ class ConversationManager:
         )
 
     def _display_messages_locked(self, record: dict[str, Any]) -> list[DisplayMessage]:
+        if self.repository.backend_name == "mysql":
+            session = self._sessions.get(record["id"])
+            state = (
+                _export_session_state(session)
+                if session is not None
+                else record.get("session_state")
+            )
+            return self._display_messages_from_state(record["id"], state, record)
+
         messages: list[DisplayMessage] = []
         for item in record.get("display_messages") or []:
             if isinstance(item, dict):
@@ -228,6 +359,34 @@ class ConversationManager:
                     messages.append(DisplayMessage.model_validate(item))
                 except Exception:
                     continue
+        return messages
+
+    def _display_messages_from_state(
+        self,
+        conversation_id: str,
+        state: dict[str, Any] | None,
+        record: dict[str, Any],
+    ) -> list[DisplayMessage]:
+        raw_messages = state.get("messages") if isinstance(state, dict) else []
+        if not isinstance(raw_messages, list):
+            return []
+        created_at = str(record.get("updated_at") or record.get("created_at") or "")
+        messages: list[DisplayMessage] = []
+        for index, item in enumerate(raw_messages):
+            if not isinstance(item, dict):
+                continue
+            role = item.get("role")
+            content = item.get("content")
+            if role not in {"user", "assistant"} or content is None:
+                continue
+            messages.append(
+                DisplayMessage(
+                    id=f"msg_{conversation_id}_{index}",
+                    role=role,
+                    content=str(content),
+                    created_at=created_at,
+                )
+            )
         return messages
 
     def _terminal_entries_locked(self, record: dict[str, Any]) -> list[TerminalEntry]:
@@ -299,9 +458,9 @@ class ConversationManager:
     def create_task(self, title: str | None = None) -> WorkspaceTask:
         with self._condition:
             record = self._new_record_locked(title=title)
+            self._create_record_locked(record)
             self._records[record["id"]] = record
             self._active_conversation_id = record["id"]
-            self._save_record_locked(record)
             return self._workspace_task_locked(record)
 
     def get_task(self, task_id: str) -> dict[str, Any] | None:
@@ -334,9 +493,13 @@ class ConversationManager:
                 return False, "task not found"
             if record.get("status") in {"running", "waiting_approval"}:
                 return False, "running or waiting approval tasks cannot be deleted"
+            deleted = self.repository.delete_conversation(task_id)
+            if not deleted:
+                return False, "task not found"
             del self._records[task_id]
             self._sessions.pop(task_id, None)
-            self.store.delete(task_id)
+            if self._runtime_store is not None:
+                self._runtime_store.delete(task_id)
             if self._active_conversation_id == task_id:
                 remaining = sorted(
                     self._records.values(),
@@ -618,9 +781,9 @@ class ConversationManager:
         with self._condition:
             if self._active_conversation_id is None:
                 record = self._new_record_locked(title="New conversation")
+                self._create_record_locked(record)
                 self._records[record["id"]] = record
                 self._active_conversation_id = record["id"]
-                self._save_record_locked(record)
             return self._state_for_record_locked(self._records[self._active_conversation_id])
 
     def get_task_state_for(self, task_id: str) -> TaskStateResponse | None:
@@ -628,6 +791,8 @@ class ConversationManager:
             record = self._get_record_locked(task_id)
             if record is None:
                 return None
+            if self.repository.backend_name == "mysql":
+                record = self._load_full_record_locked(task_id)
             self._active_conversation_id = task_id
             return self._state_for_record_locked(record)
 

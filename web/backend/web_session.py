@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from coding_agent.config import AppConfig
+from coding_agent.repositories import ConversationRepository, RuntimeStateStore
 from web.backend.conversation_manager import ConversationManager, SessionFactory
 from web.backend.schemas import TaskStateResponse, TerminalEntry, WorkspaceTask
 
@@ -17,6 +19,9 @@ class WebSessionAdapter:
         session: Any | None = None,
         memory_path: str | Path | None = None,
         data_root: str | Path | None = None,
+        config: AppConfig | None = None,
+        repository: ConversationRepository | None = None,
+        runtime_store: RuntimeStateStore | None = None,
         session_factory: SessionFactory | None = None,
     ) -> None:
         effective_data_root = data_root
@@ -30,6 +35,9 @@ class WebSessionAdapter:
         self.manager = ConversationManager(
             data_root=effective_data_root,
             memory_path=memory_path,
+            config=config,
+            repository=repository,
+            runtime_store=runtime_store,
             session_factory=session_factory,
             initial_session=session,
         )

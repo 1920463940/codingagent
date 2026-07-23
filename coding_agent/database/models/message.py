@@ -32,7 +32,7 @@ class Message(Base):
         nullable=False,
     )
     role: Mapped[str] = mapped_column(String(32), nullable=False)
-    content: Mapped[str | None] = mapped_column(LONGTEXT)
+    content: Mapped[str | None] = mapped_column(Text().with_variant(LONGTEXT, "mysql"))
     tool_call_id: Mapped[str | None] = mapped_column(String(255))
     tool_calls_json: Mapped[dict | list | None] = mapped_column(JSON)
     sequence: Mapped[int] = mapped_column(Integer, nullable=False)

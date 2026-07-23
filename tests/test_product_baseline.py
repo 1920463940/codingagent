@@ -33,6 +33,7 @@ ENV_NAMES = (
     "DATABASE_POOL_RECYCLE",
     "DATABASE_ECHO",
     "DATABASE_CONNECT_TIMEOUT",
+    "CONVERSATION_STORE_BACKEND",
     "CNB_API_ENDPOINT",
     "CNB_REPO_SLUG",
     "CNB_TOKEN",
@@ -68,6 +69,7 @@ def test_config_defaults(monkeypatch, tmp_path):
     assert config.database_pool_recycle == DEFAULT_DATABASE_POOL_RECYCLE
     assert config.database_echo is False
     assert config.database_connect_timeout == DEFAULT_DATABASE_CONNECT_TIMEOUT
+    assert config.conversation_store_backend == "json"
 
 
 def test_config_env_overrides_and_cnb_fallback(monkeypatch, tmp_path):
@@ -90,6 +92,7 @@ def test_config_env_overrides_and_cnb_fallback(monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_POOL_RECYCLE", "900")
     monkeypatch.setenv("DATABASE_ECHO", "true")
     monkeypatch.setenv("DATABASE_CONNECT_TIMEOUT", "8")
+    monkeypatch.setenv("CONVERSATION_STORE_BACKEND", "mysql")
 
     config = load_config(workspace_root=tmp_path)
 
@@ -107,6 +110,7 @@ def test_config_env_overrides_and_cnb_fallback(monkeypatch, tmp_path):
     assert config.database_pool_recycle == 900
     assert config.database_echo is True
     assert config.database_connect_timeout == 8
+    assert config.conversation_store_backend == "mysql"
 
     monkeypatch.setenv("BASE_URL", "https://local.example/v1")
     monkeypatch.setenv("API_KEY", "local-secret")
@@ -133,6 +137,14 @@ def test_sensitive_config_is_redacted(monkeypatch, tmp_path):
     assert "database-secret" not in str(redacted)
 
 
+def test_config_rejects_invalid_conversation_backend(monkeypatch, tmp_path):
+    clear_env(monkeypatch)
+    monkeypatch.setenv("CONVERSATION_STORE_BACKEND", "sqlite")
+
+    with pytest.raises(EnvironmentError):
+        load_config(workspace_root=tmp_path)
+
+
 def test_console_parser_supports_new_modes_and_legacy_flags():
     parser = main.build_parser()
 
@@ -145,6 +157,13 @@ def test_console_parser_supports_new_modes_and_legacy_flags():
     assert web.workspace == "."
     assert web.host == "127.0.0.1"
     assert web.port == 8123
+    migrate = parser.parse_args(
+        ["migrate-conversations", "--from-json", "--dry-run", "--data-dir", ".web-data"]
+    )
+    assert migrate.mode == "migrate-conversations"
+    assert migrate.from_json is True
+    assert migrate.dry_run is True
+    assert migrate.data_dir == ".web-data"
     assert parser.parse_args(["--cli"]).cli is True
     assert parser.parse_args(["--solo", "task"]).solo == "task"
     assert parser.parse_args(["--web", "--port", "8123"]).web is True
